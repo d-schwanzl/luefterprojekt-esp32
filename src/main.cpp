@@ -1,4 +1,6 @@
 /*
+Dieser Versionsstand ist funktionsfähig
+
  * main.cpp: Lüftersteuerung (ESP32)
  
  * Steuert einen PWM-geregelten Lüfter in vier Stufen. Bedienung über
