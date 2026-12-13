@@ -15,48 +15,48 @@
  
 #include "GatewaySerial.h"
 
-static int letzterBalkenWert = -1;  
-static int letzterSegmentWert = -1;
-static int letzteCurrentRpm = -1;
+static int lastSentBarLevel = -1;  
+static int lastSentDigit = -1;
+static int lastSentRpm = -1;
 
-static bool letzterZustandLedLuefterAus = 1;
-static bool letzterZustandLedLuefterAn = 1;
-static bool letzterZustandLedLuefterStoerung = 1;
+static bool lastSentLedOff = 1;
+static bool lastSentLedOn = 1;
+static bool lastSentLedFault = 1;
 
 void initGatewaySerial(unsigned long baudrate)
 {
   Serial.begin(baudrate);
 }
 
-void sendeBalkenWertBeiAenderung(int balkenWert)
+void sendeBalkenWertBeiAenderung(int barLevel)
 {
 
-  if (balkenWert != letzterBalkenWert)
+  if (barLevel != lastSentBarLevel)
   {
     if (Serial)
     {
-      Serial.println(balkenWert);
+      Serial.println(barLevel);
 
       Serial.print("{\"type\":\"balkenWert\",\"value\":");
-      Serial.print(balkenWert);
+      Serial.print(barLevel);
       Serial.println("}");
-      letzterBalkenWert = balkenWert;
+      lastSentBarLevel = barLevel;
     }
   }
 }
 
-void sendeSegmentWertbeiAenderung(int SegmentWert)
+void sendeSegmentWertbeiAenderung(int digit)
 {
-  if (SegmentWert != letzterSegmentWert)
+  if (digit != lastSentDigit)
   {
 
     if (Serial)
     {
-      Serial.println(SegmentWert);
+      Serial.println(digit);
       Serial.print("{\"type\":\"SegmentWert\",\"value\":");
-      Serial.print(SegmentWert);
+      Serial.print(digit);
       Serial.println("}");
-      letzterSegmentWert = SegmentWert;
+      lastSentDigit = digit;
     }
   }
 }
@@ -64,7 +64,7 @@ void sendeSegmentWertbeiAenderung(int SegmentWert)
 void sendeAktuelleRPM(int currentRpm)
 {
 
-  if (letzteCurrentRpm != currentRpm)
+  if (lastSentRpm != currentRpm)
   {
     if (Serial)
     {
@@ -73,58 +73,58 @@ void sendeAktuelleRPM(int currentRpm)
       Serial.print("{\"type\":\"currentRpm\",\"value\":");
       Serial.print(currentRpm);
       Serial.println("}");
-      letzteCurrentRpm = currentRpm;
+      lastSentRpm = currentRpm;
     }
   }
 }
 
-void sendeWertLedLuefterAus(bool LedLuefterAus)
+void sendeWertLedLuefterAus(bool ledFanOff)
 {
 
-  if (letzterZustandLedLuefterAus != LedLuefterAus)
+  if (lastSentLedOff != ledFanOff)
   {
     if (Serial)
     {
 
-      Serial.println(LedLuefterAus);
+      Serial.println(ledFanOff);
       Serial.print("{\"type\":\"LedLuefterAus\",\"value\":");
-      Serial.print(LedLuefterAus);
+      Serial.print(ledFanOff);
       Serial.println("}");
-      letzterZustandLedLuefterAus = LedLuefterAus;
+      lastSentLedOff = ledFanOff;
     }
   }
 }
 
-void sendeWertLedLuefterAn(bool LedLuefterAn)
+void sendeWertLedLuefterAn(bool ledFanOn)
 {
 
-  if (letzterZustandLedLuefterAn != LedLuefterAn)
+  if (lastSentLedOn != ledFanOn)
   {
     if (Serial)
     {
 
-      Serial.println(LedLuefterAn);
+      Serial.println(ledFanOn);
       Serial.print("{\"type\":\"LedLuefterAn\",\"value\":");
-      Serial.print(LedLuefterAn);
+      Serial.print(ledFanOn);
       Serial.println("}");
-      letzterZustandLedLuefterAn = LedLuefterAn;
+      lastSentLedOn = ledFanOn;
     }
   }
 }
 
-void sendeWertLedLuefterStoerung(bool LedLuefterStoerung)
+void sendeWertLedLuefterStoerung(bool ledFanFault)
 {
 
-  if (letzterZustandLedLuefterStoerung != LedLuefterStoerung)
+  if (lastSentLedFault != ledFanFault)
   {
     if (Serial)
     {
 
-      Serial.println(LedLuefterStoerung);
+      Serial.println(ledFanFault);
       Serial.print("{\"type\":\"LedLuefterStoerung\",\"value\":");
-      Serial.print(LedLuefterStoerung);
+      Serial.print(ledFanFault);
       Serial.println("}");
-      letzterZustandLedLuefterStoerung = LedLuefterStoerung;
+      lastSentLedFault = ledFanFault;
     }
   }
 }

@@ -17,18 +17,18 @@
 void initGatewaySerial(unsigned long baudrate);
 
 // Sends the bar display level (0..4) when it changes.
-void sendeBalkenWertBeiAenderung(int balkenWert);
+void sendeBalkenWertBeiAenderung(int barLevel);
 
 // Sends the 7-segment digit (0..9) when it changes.
-void sendeSegmentWertbeiAenderung(int aktuelleZahl);
+void sendeSegmentWertbeiAenderung(int digit);
 
 // Sends the current fan speed (RPM) when it changes.
 void sendeAktuelleRPM(int currentRpm);
 
 // Fan status LEDs (OFF, ON, FAULT): each sends its state when it changes.
-void sendeWertLedLuefterAus(bool LedLuefterAus);
-void sendeWertLedLuefterAn(bool LedLuefterAn);
-void sendeWertLedLuefterStoerung(bool LedLuefterStoerung);
+void sendeWertLedLuefterAus(bool ledFanOff);
+void sendeWertLedLuefterAn(bool ledFanOn);
+void sendeWertLedLuefterStoerung(bool ledFanFault);
 
 // Processes incoming commands from the web interface (Web -> hardware).
 // Expected format: {"type":"command","action":"ein|aus|hoch|runter"}

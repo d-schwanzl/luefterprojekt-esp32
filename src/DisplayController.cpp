@@ -11,12 +11,12 @@
 #include "PinMap.h"
 
 // Variables for blinking the FAULT LED(1Hz)
-unsigned long letzteBlinkZeit = 0;
-bool signalZustand = false;
+unsigned long lastBlinkTime = 0;
+bool faultLedOn = false;
 
 // Currently displayed values for the 7-segment display and the bar display
-byte aktuellesSegment = 0; // Index 0..9 für 7-Segment
-byte aktuellesLED = 0;     // Index 0..4 für Balkenanzeige
+byte currentDigit = 0; // Index 0..9 für 7-Segment
+byte currentBarLevel = 0;     // Index 0..4 für Balkenanzeige
 
 // Unit 2: Bar display (2nd register)
 const byte barPatterns[10] = {
@@ -73,7 +73,7 @@ void displayBegin()
 // Eine kleine Funktion, damit die .ino den Zustand von außen ändern kann:
 void setzeSignalZustand(bool zustand)
 {
-  signalZustand = zustand;
+  faultLedOn = zustand;
 }
 
 // Hier stehen die Funktionsdefinitionen der Datei display-controller.cpp.
@@ -81,11 +81,11 @@ void blinken(int8_t zustand)
 {
   if (zustand == 2)
   {
-    if (millis() - letzteBlinkZeit >= 500)
+    if (millis() - lastBlinkTime >= 500)
     {
-      letzteBlinkZeit = millis();
-      signalZustand = !signalZustand;
-      digitalWrite(LED_FAULT_PIN, signalZustand);
+      lastBlinkTime = millis();
+      faultLedOn = !faultLedOn;
+      digitalWrite(LED_FAULT_PIN, faultLedOn);
     }
   }
 }
@@ -93,18 +93,18 @@ void blinken(int8_t zustand)
 // Hauptfunktion: Sendet beide Bytes synchron an die Kaskade
 void sendeDaten(byte segmentIndex, byte ledIndex)
 {
-  aktuellesSegment = segmentIndex; // Index merken
-  aktuellesLED = ledIndex;         // Index merken
+  currentDigit = segmentIndex; // Index merken
+  currentBarLevel = ledIndex;         // Index merken
 
 
 
   digitalWrite(LATCH_PIN, LOW);
 
   //1. shiftOut -> Daten werden ins zweite Register geschoben, nach zweitem shiftout.
-  shiftOut(DATA_PIN, CLOCK_PIN, MSBFIRST, digitPatterns[aktuellesSegment]);
+  shiftOut(DATA_PIN, CLOCK_PIN, MSBFIRST, digitPatterns[currentDigit]);
 
   // 2. shiftOut -> Daten von Segment werden an Segment übergeben und die Daten von Balkenanzeige werden an Balkenregister übergeben
-  shiftOut(DATA_PIN, CLOCK_PIN, MSBFIRST, barPatterns[aktuellesLED]);
+  shiftOut(DATA_PIN, CLOCK_PIN, MSBFIRST, barPatterns[currentBarLevel]);
 
   //Aktiviert die Ausgabe für beide Register
   digitalWrite(LATCH_PIN, HIGH);
@@ -113,13 +113,13 @@ void sendeDaten(byte segmentIndex, byte ledIndex)
 // Hilfsfunktion: Nur 7-Segment ändern
 void sendeSegment(byte segmentIndex)
 {
-  sendeDaten(segmentIndex, aktuellesLED);
+  sendeDaten(segmentIndex, currentBarLevel);
 }
 
 // Hilfsfunktion: Nur Balkenanzeige ändern
 void sendeBalkenAnzeige(byte ledIndex)
 { 
-  sendeDaten(aktuellesSegment, ledIndex);
+  sendeDaten(currentDigit, ledIndex);
 }
 
 
