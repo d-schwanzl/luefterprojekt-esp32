@@ -26,16 +26,16 @@ Dieser Versionsstand ist funktionsfähig
 #include "DisplayController.h"
 #include "TachoStage.h"
 
-int8_t aktueller_Zustand_B1 = 1; // Startzustand 1 (AUS)
+int8_t displayState = 1; // Startzustand 1 (AUS)
 
 uint16_t currentRpm = 0;
 unsigned long lastDisplayUpdate = 0;
 const unsigned long DISPLAY_INTERVAL = 100; // ms
-bool var_falsche_Stoerung = false;          // Verhindert, dass die LED‑Störung Wird beim Boost angezeigt, Die Störung kann erst angegangen werden, wenn der Boost‑Zustand nicht mehr besteht
+bool faultSuppressed = false;          // Verhindert, dass die LED‑Störung Wird beim Boost angezeigt, Die Störung kann erst angegangen werden, wenn der Boost‑Zustand nicht mehr besteht
 
-uint8_t var_RPM = 0; // Current fan stage (0..9), derived from the RPM, not the RPM itself
+uint8_t measuredStage = 0; // Current fan stage (0..9), derived from the RPM, not the RPM itself
 
-int8_t letzterZustand = -1;
+int8_t lastDisplayState = -1;
 
 // //Modul 1-3
 
@@ -51,12 +51,9 @@ bool LedLuefterAn = false;
 bool LedLuefterAus = true;
 bool LedLuefterStoerung = false;
 
-uint8_t stage = 0; // Variable zur Ausgabe der jeweiligen Stufe (nur für Setup-Initialwert).
-
 // Modul 1
 // Tasterentprellung
 
-const uint32_t MIN_HIGH_MS = 100;
 const uint32_t DEBOUNCE_MS = 50;
 
 // Variablendeklaration Tachomessung
@@ -66,11 +63,9 @@ volatile uint32_t lastLuefterOnTime = 0;
 volatile uint32_t lastLuefterOffTime = 0;
 
 // ISR und loop-PWM
-volatile uint32_t lastTriggerTime = 0;
-int button_PWM_stage = -1;
+int targetStage = -1;
 
-unsigned long actionStartTime2 = 0;
-unsigned long actionStartTime3 = 0;
+unsigned long boostStartTime = 0;
 
 bool boostAktiv = false;
 volatile uint8_t currentDutyCycle = 0; // aktueller PWM-Wert zum Vergleichen, 0-255
@@ -91,8 +86,8 @@ enum luefter_pwm_stage
   LUEFTER_STAGE_DOWN = 2
 };
 
-volatile luefter_zustand_t aktueller_zustandx = LUEFTER_AUS;
-volatile luefter_pwm_stage aktueller_zustandy = LUEFTER_STAGE_0;
+volatile luefter_zustand_t fanState = LUEFTER_AUS;
+volatile luefter_pwm_stage stageRequest = LUEFTER_STAGE_0;
 
 // Interrupt handlers for the OFF and ON push buttons (debounced)
 void IRAM_ATTR LuefterOffISR()
@@ -101,7 +96,7 @@ void IRAM_ATTR LuefterOffISR()
   if (now - lastLuefterOffTime < DEBOUNCE_MS)
     return;
   lastLuefterOffTime = now;
-  aktueller_zustandx = LUEFTER_AUS;
+  fanState = LUEFTER_AUS;
 }
 
 // Lüfter einschalten
@@ -114,9 +109,9 @@ void IRAM_ATTR LuefterOnISR()
     return;
   }
   lastLuefterOnTime = now;
-  if (aktueller_zustandx != LUEFTER_STOERUNG)
+  if (fanState != LUEFTER_STOERUNG)
   {
-    aktueller_zustandx = LUEFTER_EIN;
+    fanState = LUEFTER_EIN;
   }
 }
 
@@ -136,7 +131,7 @@ void tasterHochRunterVerarbeiten()
     upReleaseTime = 0;
     if (upArmed)
     {
-      aktueller_zustandy = LUEFTER_STAGE_UP;
+      stageRequest = LUEFTER_STAGE_UP;
       upArmed = false;
     }
   }
@@ -153,7 +148,7 @@ void tasterHochRunterVerarbeiten()
     downReleaseTime = 0;
     if (downArmed)
     {
-      aktueller_zustandy = LUEFTER_STAGE_DOWN;
+      stageRequest = LUEFTER_STAGE_DOWN;
       downArmed = false;
     }
   }
@@ -252,22 +247,22 @@ void processIncomingSerial()
 
       if (action == "ein")
       {
-        if (aktueller_zustandx != LUEFTER_STOERUNG)
+        if (fanState != LUEFTER_STOERUNG)
         {
-          aktueller_zustandx = LUEFTER_EIN;
+          fanState = LUEFTER_EIN;
         }
       }
       else if (action == "aus")
       {
-        aktueller_zustandx = LUEFTER_AUS;
+        fanState = LUEFTER_AUS;
       }
       else if (action == "hoch")
       {
-        aktueller_zustandy = LUEFTER_STAGE_UP;
+        stageRequest = LUEFTER_STAGE_UP;
       }
       else if (action == "runter")
       {
-        aktueller_zustandy = LUEFTER_STAGE_DOWN;
+        stageRequest = LUEFTER_STAGE_DOWN;
       }
     }
   }
@@ -283,7 +278,7 @@ void loop()
 processIncomingSerial();  
 
   tasterHochRunterVerarbeiten(); // Taster gedrückt, physisch hoch/runter
-  if (aktueller_zustandx == LUEFTER_EIN)
+  if (fanState == LUEFTER_EIN)
   {
   // -------------------------------------
   // Stage up/down logic
@@ -291,64 +286,64 @@ processIncomingSerial();
   // LUEFTER_STAGE_0   : no up/down request pending
   // LUEFTER_STAGE_UP  : request to go up one fan stage
   // LUEFTER_STAGE_DOWN: request to go down one fan stage
-  // aktueller_zustandy: pending up/down request. Set by
+  // stageRequest: pending up/down request. Set by
   //                     tasterHochRunterVerarbeiten() (buttons) or
   //                     processIncomingSerial() (web), and reset to
   //                     LUEFTER_STAGE_0 below once handled.
-  // button_PWM_stage  : current stage 0..4 (-1 = fan off)
+  // targetStage  : current stage 0..4 (-1 = fan off)
 
 
 
     // Hochschalten (Maximal bis Stufe 4)
-    if (aktueller_zustandy == LUEFTER_STAGE_UP)
+    if (stageRequest == LUEFTER_STAGE_UP)
     {
-      if (button_PWM_stage == -1)
+      if (targetStage == -1)
       {
-        button_PWM_stage = 0;
+        targetStage = 0;
         boostAktiv = false;
       }
-      if (button_PWM_stage < 4)
+      if (targetStage < 4)
       { // Erlaubt das Hochzählen nur bis max. 4
-        button_PWM_stage++;
+        targetStage++;
         // Serial.print("[TASTER] HOCH -> Neue Soll-Stufe: ");
       }
-      aktueller_zustandy = LUEFTER_STAGE_0;
+      stageRequest = LUEFTER_STAGE_0;
     }
 
     // Runterschalten (Minimal bis Stufe 0)
-    if (aktueller_zustandy == LUEFTER_STAGE_DOWN)
+    if (stageRequest == LUEFTER_STAGE_DOWN)
     {
-      if (button_PWM_stage > 0)
+      if (targetStage > 0)
       { // Erlaubt das Runterzählen nur bis min. 0
-        button_PWM_stage--;
+        targetStage--;
         // Serial.print("[TASTER] RUNTER -> Neue Soll-Stufe: ");
       }
-      aktueller_zustandy = LUEFTER_STAGE_0;
+      stageRequest = LUEFTER_STAGE_0;
     }
 
     // Abfrage der Button-Stufe
-    switch (button_PWM_stage)
+    switch (targetStage)
     {
     case 0:                           // Stufe Null Lüfter AUS
       ledcWrite(OUTPUT_PWM_PIN, 255); // Lüfter aus (invertiert)
       currentDutyCycle = 255;
       boostAktiv = false; // Scharfschalten für den nächsten Start in Stufe 1
-      var_falsche_Stoerung = false;
+      faultSuppressed = false;
       break;
       
 
 case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
   if (!boostAktiv)
   {
-    actionStartTime2 = millis();
+    boostStartTime = millis();
     ledcWrite(OUTPUT_PWM_PIN, 0);
     currentDutyCycle = 0;
     boostAktiv = true;
-    var_falsche_Stoerung = true;
+    faultSuppressed = true;
   }
   else
   {
-    unsigned long t = millis() - actionStartTime2;
+    unsigned long t = millis() - boostStartTime;
     if (t >= 1300)
     {
       ledcWrite(OUTPUT_PWM_PIN, 240); // Zielwert für Stufe 1 (invertiert)
@@ -356,7 +351,7 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
     }
     if (t >= 2500)
     {
-      var_falsche_Stoerung = false;   // Störungserkennung erst jetzt aktiv
+      faultSuppressed = false;   // Störungserkennung erst jetzt aktiv
     }
   }
   break;
@@ -365,31 +360,31 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
       ledcWrite(OUTPUT_PWM_PIN, 220); //(invertiert)
       currentDutyCycle = 220;
       boostAktiv = true; // Verriegelt lassen
-      var_falsche_Stoerung = false;
+      faultSuppressed = false;
       break;
 
     case 3:                           // Dritte Stufe
       ledcWrite(OUTPUT_PWM_PIN, 175); //(invertiert)
       currentDutyCycle = 175;
       boostAktiv = true; // Verriegelt lassen
-      var_falsche_Stoerung = false;
+      faultSuppressed = false;
       break;
 
     case 4:                         // Vierte Drehstufe (Vollgas)
       ledcWrite(OUTPUT_PWM_PIN, 0); //(invertiert)
       currentDutyCycle = 0;
       boostAktiv = true; // Verriegelt lassen
-      var_falsche_Stoerung = false;
+      faultSuppressed = false;
       break;
     }
   }
 
-  if (aktueller_zustandx == LUEFTER_AUS)
+  if (fanState == LUEFTER_AUS)
   {
 
     ledcWrite(OUTPUT_PWM_PIN, 255); //(invertiert)
     currentDutyCycle = 255;
-    button_PWM_stage = -1;
+    targetStage = -1;
   }
 
   // 1. Tacho-Daten verarbeiten (berechnet RPM & fängt Stillstand ab)
@@ -410,39 +405,39 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
 
     aktuelleZahl = currentStage;
   }
-  var_RPM = aktuelleZahl;
+  measuredStage = aktuelleZahl;
 
 
 // Block 1: evaluate state: ON / OFF / FAULT
 
-  if (var_RPM == 0 && button_PWM_stage > 0)
+  if (measuredStage == 0 && targetStage > 0)
   {
     // Bei Booststufe
-    if (!var_falsche_Stoerung)
+    if (!faultSuppressed)
     {
-      aktueller_zustandx = LUEFTER_STOERUNG;
-      aktueller_Zustand_B1 = 2; // FAULT
+      fanState = LUEFTER_STOERUNG;
+      displayState = 2; // FAULT
 
       ledcWrite(OUTPUT_PWM_PIN, 255);
       currentDutyCycle = 255;
-      button_PWM_stage = -1;
+      targetStage = -1;
     }
   }
 
-  else if (currentDutyCycle < 255 && var_RPM >= 1)
+  else if (currentDutyCycle < 255 && measuredStage >= 1)
   {
-    aktueller_Zustand_B1 = 0; // EIN
+    displayState = 0; // EIN
   }
   else
   {
-    if (aktueller_zustandx != LUEFTER_STOERUNG)
+    if (fanState != LUEFTER_STOERUNG)
     {
-      aktueller_Zustand_B1 = 1; // AUS
+      displayState = 1; // AUS
     }
   }
 
   // Zustandswechsel verarbeiten Baustein 1: LED an Ausstörung.
-  if (aktueller_Zustand_B1 != letzterZustand)
+  if (displayState != lastDisplayState)
   {
     digitalWrite(LED_EIN, LOW);
     digitalWrite(LED_AUS, LOW);
@@ -451,7 +446,7 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
 
     // Serial.print("[STATUS-WECHSEL]: ZUSTAND ");
 
-    switch (aktueller_Zustand_B1)
+    switch (displayState)
     {
     case 0:
       
@@ -479,18 +474,18 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
       break;
     }
 
-    letzterZustand = aktueller_Zustand_B1;
+    lastDisplayState = displayState;
   }
 
   /*An Quelldatei des C++‑Display‑Controllers zur Auswertung senden*/
-  int balkenWert = (aktueller_zustandx == LUEFTER_AUS || button_PWM_stage < 0) ? 0 : button_PWM_stage;
+  int balkenWert = (fanState  == LUEFTER_AUS || targetStage < 0) ? 0 : targetStage;
   // Zur Sicherheit auf den Bereich 0..4 begrenzen
   if (balkenWert > 4)
     balkenWert = 4;
   if (balkenWert < 0)
     balkenWert = 0;
 
-  blinken(aktueller_Zustand_B1);  // Sende den Zustand der drei LEDs an die Steuerung
+  blinken(displayState);  // Sende den Zustand der drei LEDs an die Steuerung
 
 
 
