@@ -67,7 +67,7 @@ int targetStage = -1;
 
 unsigned long boostStartTime = 0;
 
-bool boostAktiv = false;
+bool boostActive = false;
 volatile uint8_t currentDutyCycle = 0; // aktueller PWM-Wert zum Vergleichen, 0-255
 
 // Die Softwarezustände
@@ -123,10 +123,10 @@ void tasterHochRunterVerarbeiten()
   static uint32_t upReleaseTime = 0, downReleaseTime = 0;
   const uint32_t RELEASE_STABLE_MS = 30;
 
-  bool upGedrueckt = (digitalRead(Taster_Hochschalten_PWM) == LOW);
-  bool downGedrueckt = (digitalRead(Taster_Runterschalten_PWM) == LOW);
+  bool upPressed = (digitalRead(BUTTON_UP_PIN) == LOW);
+  bool downPressed = (digitalRead(BUTTON_DOWN_PIN) == LOW);
 
-  if (upGedrueckt)
+  if (upPressed)
   {
     upReleaseTime = 0;
     if (upArmed)
@@ -143,7 +143,7 @@ void tasterHochRunterVerarbeiten()
       upArmed = true;
   }
 
-  if (downGedrueckt)
+  if (downPressed)
   {
     downReleaseTime = 0;
     if (downArmed)
@@ -179,10 +179,10 @@ void setup()
   initGatewaySerial(115200); // Startet die Serielle Kommunikation mit dem Gateway.
 
   pinMode(TACHO_PIN, INPUT_PULLDOWN);
-  pinMode(Taster_AUS, INPUT);
-  pinMode(Taster_EIN, INPUT);
-  pinMode(Taster_Runterschalten_PWM, INPUT_PULLUP);
-  pinMode(Taster_Hochschalten_PWM, INPUT_PULLUP);
+  pinMode(BUTTON_OFF_PIN, INPUT);
+  pinMode(BUTTON_ON_PIN, INPUT);
+  pinMode(BUTTON_DOWN_PIN, INPUT_PULLUP);
+  pinMode(BUTTON_UP_PIN, INPUT_PULLUP);
   pinMode(OUTPUT_PWM_PIN, OUTPUT);
 
   // Pins 7-Segment / Balken
@@ -198,21 +198,21 @@ void setup()
   sendeDaten(0, 0);
 
   // Pins der Statusanzeige
-  pinMode(LED_EIN, INPUT_PULLUP);
-  pinMode(LED_AUS, INPUT_PULLUP);
-  pinMode(LED_STOERUNG, OUTPUT);
+  pinMode(LED_ON_PIN, INPUT_PULLUP);
+  pinMode(LED_OFF_PIN, INPUT_PULLUP);
+  pinMode(LED_FAULT_PIN, OUTPUT);
 
-  digitalWrite(LED_EIN, LOW);
-  digitalWrite(LED_AUS, LOW);
-  digitalWrite(LED_STOERUNG, LOW);
+  digitalWrite(LED_ON_PIN, LOW);
+  digitalWrite(LED_OFF_PIN, LOW);
+  digitalWrite(LED_FAULT_PIN, LOW);
 
   attachInterrupt(
-      digitalPinToInterrupt(Taster_AUS),
+      digitalPinToInterrupt(BUTTON_OFF_PIN),
       LuefterOffISR,
       RISING);
 
   attachInterrupt(
-      digitalPinToInterrupt(Taster_EIN),
+      digitalPinToInterrupt(BUTTON_ON_PIN),
       LuefterOnISR,
       RISING);
 
@@ -231,13 +231,13 @@ void processIncomingSerial()
 {
   if (Serial.available() > 0)
   {
-    String eingabe = Serial.readStringUntil('\n');
-    eingabe.trim();
-    if (eingabe.length() == 0)
+    String input = Serial.readStringUntil('\n');
+    input.trim();
+    if (input.length() == 0)
       return;
 
     StaticJsonDocument<128> doc;
-    DeserializationError error = deserializeJson(doc, eingabe);
+    DeserializationError error = deserializeJson(doc, input);
     if (error)
       return; // ungültiges JSON ignorieren
 
@@ -274,7 +274,7 @@ void processIncomingSerial()
 
 void loop()
 {
-// Rufe die serielle Eingabe auf: Sind Befehle vom Web-Interface eingetroffen?
+// Rufe die serielle input auf: Sind Befehle vom Web-Interface eingetroffen?
 processIncomingSerial();  
 
   tasterHochRunterVerarbeiten(); // Taster gedrückt, physisch hoch/runter
@@ -300,7 +300,7 @@ processIncomingSerial();
       if (targetStage == -1)
       {
         targetStage = 0;
-        boostAktiv = false;
+        boostActive = false;
       }
       if (targetStage < 4)
       { // Erlaubt das Hochzählen nur bis max. 4
@@ -327,18 +327,18 @@ processIncomingSerial();
     case 0:                           // Stufe Null Lüfter AUS
       ledcWrite(OUTPUT_PWM_PIN, 255); // Lüfter aus (invertiert)
       currentDutyCycle = 255;
-      boostAktiv = false; // Scharfschalten für den nächsten Start in Stufe 1
+      boostActive = false; // Scharfschalten für den nächsten Start in Stufe 1
       faultSuppressed = false;
       break;
       
 
 case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
-  if (!boostAktiv)
+  if (!boostActive)
   {
     boostStartTime = millis();
     ledcWrite(OUTPUT_PWM_PIN, 0);
     currentDutyCycle = 0;
-    boostAktiv = true;
+    boostActive = true;
     faultSuppressed = true;
   }
   else
@@ -359,21 +359,21 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
     case 2:                           // Zweite Stufe
       ledcWrite(OUTPUT_PWM_PIN, 220); //(invertiert)
       currentDutyCycle = 220;
-      boostAktiv = true; // Verriegelt lassen
+      boostActive = true; // Verriegelt lassen
       faultSuppressed = false;
       break;
 
     case 3:                           // Dritte Stufe
       ledcWrite(OUTPUT_PWM_PIN, 175); //(invertiert)
       currentDutyCycle = 175;
-      boostAktiv = true; // Verriegelt lassen
+      boostActive = true; // Verriegelt lassen
       faultSuppressed = false;
       break;
 
     case 4:                         // Vierte Drehstufe (Vollgas)
       ledcWrite(OUTPUT_PWM_PIN, 0); //(invertiert)
       currentDutyCycle = 0;
-      boostAktiv = true; // Verriegelt lassen
+      boostActive = true; // Verriegelt lassen
       faultSuppressed = false;
       break;
     }
@@ -439,9 +439,9 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
   // Zustandswechsel verarbeiten Baustein 1: LED an Ausstörung.
   if (displayState != lastDisplayState)
   {
-    digitalWrite(LED_EIN, LOW);
-    digitalWrite(LED_AUS, LOW);
-    digitalWrite(LED_STOERUNG, LOW);
+    digitalWrite(LED_ON_PIN, LOW);
+    digitalWrite(LED_OFF_PIN, LOW);
+    digitalWrite(LED_FAULT_PIN, LOW);
     setzeSignalZustand(false);
 
     // Serial.print("[STATUS-WECHSEL]: ZUSTAND ");
@@ -450,7 +450,7 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
     {
     case 0:
       
-      latchPuls(LED_EIN);
+      latchPuls(LED_ON_PIN);
       // Serial.println("0 -> [BETRIEB / EIN] | LED_EIN aktiv");
       ledFanOn = true;
       ledFanOff = false;
@@ -458,7 +458,7 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
       break;
 
     case 1:
-       latchPuls(LED_AUS);
+       latchPuls(LED_OFF_PIN);
       // Serial.println("1 -> [AUS] | LED_AUS aktiv");
       ledFanOff = true;
       ledFanOn = false;

@@ -8,7 +8,7 @@
 const int PULSES_PER_REV = 2;
 
 // Function Declarations
-void IRAM_ATTR onTachoPulse();
+void onTachoPulse();
 void initTacho(uint8_t tachoPin);
 uint16_t processTachoRpm();
 uint8_t getStageFromRpm(uint16_t rpm);

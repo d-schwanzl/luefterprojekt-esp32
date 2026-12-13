@@ -61,13 +61,13 @@ void displayBegin()
   sendeDaten(0, 0);
 
   // Pins Baustein 1
-  pinMode(LED_EIN, OUTPUT);
-  pinMode(LED_AUS, OUTPUT);
-  pinMode(LED_STOERUNG, OUTPUT);
+  pinMode(LED_ON_PIN, OUTPUT);
+  pinMode(LED_OFF_PIN, OUTPUT);
+  pinMode(LED_FAULT_PIN, OUTPUT);
 
-  digitalWrite(LED_EIN, LOW);
-  digitalWrite(LED_AUS, LOW);
-  digitalWrite(LED_STOERUNG, LOW);
+  digitalWrite(LED_ON_PIN, LOW);
+  digitalWrite(LED_OFF_PIN, LOW);
+  digitalWrite(LED_FAULT_PIN, LOW);
 }
 
 // Eine kleine Funktion, damit die .ino den Zustand von außen ändern kann:
@@ -85,7 +85,7 @@ void blinken(int8_t zustand)
     {
       letzteBlinkZeit = millis();
       signalZustand = !signalZustand;
-      digitalWrite(LED_STOERUNG, signalZustand);
+      digitalWrite(LED_FAULT_PIN, signalZustand);
     }
   }
 }

@@ -1,10 +1,10 @@
 #include "TachoStage.h"
 
-#define MIN_LOW_US 2000 // Low-Phase muss mindestens 2 ms dauern
+#define MIN_PULSE_US 2000 // // Puls muss mindestens 2 ms dauern
 
 // Thresholds
 static uint16_t stageThresholds[NUM_STAGES] = {
-    0,    // Stufe 0: Stand, oder Wert unter MIN_VALID_RPM verworfen
+    0,    // Stufe 0: Stand
     200,  // Stufe 1
     250,  // Stufe 2
     350,  // Stufe 3
@@ -18,29 +18,29 @@ static uint16_t stageThresholds[NUM_STAGES] = {
 
 // ISR-Variablen
 volatile uint32_t pulseCount = 0;
-volatile uint32_t fallTime = 0;
-static uint8_t tachoPinNr = 0;
+volatile uint32_t pulseStartTime = 0;
+static uint8_t tachoPinNumber = 0;
 
 // Interrupt Service Routine: reagiert auf beide Flanken
 void IRAM_ATTR onTachoPulse()
 {
   uint32_t now = micros();
-  if (digitalRead(tachoPinNr) == HIGH)
+  if (digitalRead(tachoPinNumber) == HIGH)
   {
-    fallTime = now; // Low-Phase beginnt
+    pulseStartTime = now; // Puls beginnt
   }
-  else if (fallTime != 0)
+  else if (pulseStartTime != 0)
   {
-    if (now - fallTime >= MIN_LOW_US) // Low-Phase lang genug?
-      pulseCount++;
-    fallTime = 0;
+    if (now - pulseStartTime >= MIN_PULSE_US) // Puls lang genug?
+      pulseCount = pulseCount + 1;
+    pulseStartTime = 0;
   }
 }
 
 // Initialisiere den Tacho-Pin
 void initTacho(uint8_t tachoPin)
 {
-  tachoPinNr = tachoPin;
+  tachoPinNumber = tachoPin;
   pinMode(tachoPin, INPUT_PULLDOWN);
   attachInterrupt(digitalPinToInterrupt(tachoPin), onTachoPulse, CHANGE);
 }
@@ -52,17 +52,17 @@ uint16_t processTachoRpm()
   static uint16_t rpm = 0;
 
   uint32_t now = millis();
-  uint32_t dt = now - windowStart;
-  if (dt >= 700)
+  uint32_t elapsedMs = now - windowStart;
+  if (elapsedMs >= 700)
   {
     noInterrupts();
-    uint32_t c = pulseCount;
+    uint32_t pulses = pulseCount;
     pulseCount = 0;
     interrupts();
 
-    rpm = (uint16_t)((c * 60000UL / dt) / PULSES_PER_REV);
+    rpm = (uint16_t)((pulses * 60000UL / elapsedMs) / PULSES_PER_REV);
     windowStart = now;
-    // Serial.printf("t=%lu dt=%lu impulse=%lu rpm=%u\n", now, dt, c, rpm);
+    // Serial.printf("t=%lu elapsedMs=%lu impulse=%lu rpm=%u\n", now, elapsedMs, pulses, rpm);
   }
   return rpm;
 }
