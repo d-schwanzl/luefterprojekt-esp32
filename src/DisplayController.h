@@ -26,11 +26,11 @@ void sendeBalkenAnzeige(uint8_t ledIndex);
 
 // Blinks the fault LED at 1 Hz while state == 2 (FAULT).
 // Must be called regularly from loop().
-void blinken(int8_t zustand);
+void blinken(int8_t state);
 
 // Resets the blink state. main.cpp calls this on every state change so that
 // blinking restarts cleanly from the beginning.
-void setzeSignalZustand(bool zustand);
+void setzeSignalZustand(bool ledOn);
 
 #endif
 

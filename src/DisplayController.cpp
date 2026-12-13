@@ -71,15 +71,15 @@ void displayBegin()
 }
 
 // Eine kleine Funktion, damit die .ino den Zustand von außen ändern kann:
-void setzeSignalZustand(bool zustand)
+void setzeSignalZustand(bool ledOn)
 {
-  faultLedOn = zustand;
+  faultLedOn = ledOn;
 }
 
 // Hier stehen die Funktionsdefinitionen der Datei display-controller.cpp.
-void blinken(int8_t zustand)
+void blinken(int8_t state)
 {
-  if (zustand == 2)
+  if (state == 2)
   {
     if (millis() - lastBlinkTime >= 500)
     {
