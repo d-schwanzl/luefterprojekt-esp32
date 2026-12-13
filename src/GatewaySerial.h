@@ -1,36 +1,37 @@
 /**
  * GatewaySerial.h
  *
- * Serielle Schnittstelle zwischen ESP32 und dem JavaScript-Gateway auf dem PC.
+ * Serial interface between the ESP32 and the JavaScript gateway on the PC.
  *
- * Senderichtung (ESP32 -> Web): sende*-Funktionen. Jeder Wert wird nur
- * bei Änderung gesendet, als JSON-Zeile {"type":"<Name>","value":<Zahl>}.
+ * Transmit direction (ESP32 -> Web): send*() functions. Each value is sent
+ * only when it changes, as a JSON line: {"type":"<name>","value":<number>}.
  *
- * Empfangsrichtung (Web -> ESP32): processIncomingSerial().
+ * Receive direction (Web -> ESP32): processIncomingSerial().
  */
 #ifndef GATEWAY_SERIAL_H
 #define GATEWAY_SERIAL_H
 
 #include <Arduino.h>
 
-// Für die Gesamtanbindung:
+// Initializes the serial connection to the gateway.
 void initGatewaySerial(unsigned long baudrate);
 
-// Sendet den Wert der Balkenazeige bei Änderung
+// Sends the bar display level (0..4) when it changes.
 void sendeBalkenWertBeiAenderung(int balkenWert);
 
-// Sendet den PWM‑Anzeigewert bei Änderung
+// Sends the 7-segment digit (0..9) when it changes.
 void sendeSegmentWertbeiAenderung(int aktuelleZahl);
 
-// Sendet die aktuelle Drehzahl bei einer Änderung
+// Sends the current fan speed (RPM) when it changes.
 void sendeAktuelleRPM(int currentRpm);
 
-// Statusanzeige: Die drei Funktionen der 3 LEDs:Lüfter Status Anzeige
+// Fan status LEDs (OFF, ON, FAULT): each sends its state when it changes.
 void sendeWertLedLuefterAus(bool LedLuefterAus);
 void sendeWertLedLuefterAn(bool LedLuefterAn);
 void sendeWertLedLuefterStoerung(bool LedLuefterStoerung);
 
-// Verarbeitet eingehende Befehle vom Webinterface (Web -> Hardware) in main.ccp
+// Processes incoming commands from the web interface (Web -> hardware).
+// Expected format: {"type":"command","action":"ein|aus|hoch|runter"}
 void processIncomingSerial();
 
 #endif

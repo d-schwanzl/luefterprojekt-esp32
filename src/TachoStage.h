@@ -1,12 +1,11 @@
-#include <Arduino.h>
+
 #ifndef TACHO_STAGE_H
 #define TACHO_STAGE_H
-
+#include <Arduino.h>
 // Configuration Constants
 #define NUM_STAGES 10
 #define HYSTERESIS 35
 const int PULSES_PER_REV = 2;
-const unsigned long STALL_TIMEOUT_MS = 1000;
 
 // Function Declarations
 void IRAM_ATTR onTachoPulse();

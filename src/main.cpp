@@ -33,7 +33,7 @@ unsigned long lastDisplayUpdate = 0;
 const unsigned long DISPLAY_INTERVAL = 100; // ms
 bool var_falsche_Stoerung = false;          // Verhindert, dass die LED‑Störung Wird beim Boost angezeigt, Die Störung kann erst angegangen werden, wenn der Boost‑Zustand nicht mehr besteht
 
-uint8_t var_RPM = 0; // Tatsächliche Drehzahl
+uint8_t var_RPM = 0; // Current fan stage (0..9), derived from the RPM, not the RPM itself
 
 int8_t letzterZustand = -1;
 
@@ -94,7 +94,7 @@ enum luefter_pwm_stage
 volatile luefter_zustand_t aktueller_zustandx = LUEFTER_AUS;
 volatile luefter_pwm_stage aktueller_zustandy = LUEFTER_STAGE_0;
 
-// Die Interrupts der ersten Stufe: PWM-Regulierung und Tachoauslesung
+// Interrupt handlers for the OFF and ON push buttons (debounced)
 void IRAM_ATTR LuefterOffISR()
 {
   uint32_t now = millis();
@@ -120,7 +120,8 @@ void IRAM_ATTR LuefterOnISR()
   }
 }
 
-// Tasterentprellung
+// Polls the up/down buttons: sets a one-shot request on the first press and
+// re-arms only after the button has been released for 30 ms
 void tasterHochRunterVerarbeiten()
 {
   static bool upArmed = true, downArmed = true;
@@ -165,7 +166,7 @@ void tasterHochRunterVerarbeiten()
   }
 }
 
-// Nadelimpuls: Pin 10 ms auf LOW, danach loslassen (Pull-up übernimmt)
+// Short pulse: drive the pin LOW for 10 ms, then release it (pull-up takes over); used for the status LEDs
 void latchPuls(uint8_t pin)
 {
   digitalWrite(pin, LOW);
@@ -284,15 +285,19 @@ processIncomingSerial();
   tasterHochRunterVerarbeiten(); // Taster gedrückt, physisch hoch/runter
   if (aktueller_zustandx == LUEFTER_EIN)
   {
+  // -------------------------------------
+  // Stage up/down logic
+  // -------------------------------------
+  // LUEFTER_STAGE_0   : no up/down request pending
+  // LUEFTER_STAGE_UP  : request to go up one fan stage
+  // LUEFTER_STAGE_DOWN: request to go down one fan stage
+  // aktueller_zustandy: pending up/down request. Set by
+  //                     tasterHochRunterVerarbeiten() (buttons) or
+  //                     processIncomingSerial() (web), and reset to
+  //                     LUEFTER_STAGE_0 below once handled.
+  // button_PWM_stage  : current stage 0..4 (-1 = fan off)
 
-    //-------------------------------------
-    /*Erklärung zu Hoch/Runterschalten*/
-    //-------------------------------------
-    // LUEFTER_STAGE_0   : Es ist die Bedingung wenn Taster Hoch oder Runter nicht gedrückt wurde
-    // LUEFTER_STAGE_UP  : Steht für das Hochschalten einer Lüfterstufe
-    // LUEFTER_STAGE_DOWN: Steht für das Runtnerschalten einer Lüfterstufe
-    // aktueller_zustandy: Beschreibt den aktuellen Zustand einer Lüfterstufe: Diese Variable kann drei Werte annehmen. Sie wird in den ISR gesetzt und in der If-Abfrage auf 0 zurückgesetzt
-    // button_PWM_stage  : Das ist die Laufvariable von 0 bis 4 sie bildet alle Lüfterstufen ab
+
 
     // Hochschalten (Maximal bis Stufe 4)
     if (aktueller_zustandy == LUEFTER_STAGE_UP)
@@ -407,16 +412,16 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
   }
   var_RPM = aktuelleZahl;
 
-  //-----------------------------------------
-  // Baustein 1: Zustand auswerten : AN/AUS/STÖRUNG-Abfrage
-  //------------------------------------------
+
+// Block 1: evaluate state: ON / OFF / FAULT
+
   if (var_RPM == 0 && button_PWM_stage > 0)
   {
     // Bei Booststufe
     if (!var_falsche_Stoerung)
     {
       aktueller_zustandx = LUEFTER_STOERUNG;
-      aktueller_Zustand_B1 = 2; // STOERUNG  Anschließend die Funktion „Lüfter aus“ aufrufen. Lüfter‑Ein‑Funktion aufrufenButton PWM Stage Größe 1
+      aktueller_Zustand_B1 = 2; // FAULT
 
       ledcWrite(OUTPUT_PWM_PIN, 255);
       currentDutyCycle = 255;

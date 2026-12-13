@@ -6,7 +6,7 @@
  * JavaScript-Gateway, z. B. {"type":"currentRpm","value":1200}.
  *
  * Die Gegenrichtung (Befehle vom Browser/Gateway an den ESP32) wird
- * nicht hier, sondern in <Datei/Funktion eintragen> verarbeitet.
+ * nicht hier, sondern in <main.cpp/processIncomingSerial()> verarbeitet.
  *
  * Werte werden nur bei Änderung gesendet, damit die Leitung nicht mit
  * identischen Daten geflutet wird.

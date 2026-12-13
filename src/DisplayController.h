@@ -1,8 +1,8 @@
 /**
  * DisplayController.h
  *
- * Ansteuerung der Balkenanzeige und der 7-Segment-Anzeige über kaskadierte
- * Schieberegister sowie des Blinkens der Störungs-LED.
+ * Drives the bar display and the 7-segment display through cascaded shift
+ * registers, and blinks the fault LED.
  */
 
 #ifndef DISPLAY_CONTROLLER_H
@@ -10,26 +10,26 @@
 
 #include <Arduino.h>
 
-// Richtet die Pins von Schieberegistern und Status-LEDs ein und setzt die
-// Anzeigen auf 0. Aktuell wird die Funktion von main.cpp nicht aufgerufen.
+// Configures the shift register and status LED pins and resets both
+// displays to 0. Currently not called from main.cpp.
 void displayBegin();
 
-// Sendet beide Anzeigen gemeinsam an die Schieberegister-Kaskade.
-// segmentIndex: Ziffer 0..9, ledIndex: Anzahl leuchtender Balken 0..4
+// Sends both displays to the shift register cascade in one transfer.
+// segmentIndex: digit 0..9, ledIndex: number of lit bars 0..4
 void sendeDaten(uint8_t segmentIndex, uint8_t ledIndex);
 
-// Ändert nur die 7-Segment-Anzeige (Ziffer 0..9); die Balkenanzeige bleibt
+// Updates only the 7-segment display (digit 0..9); the bar display is unchanged.
 void sendeSegment(uint8_t segmentIndex);
 
-// Ändert nur die Balkenanzeige (0..4 LEDs); die 7-Segment-Anzeige bleibt
+// Updates only the bar display (0..4 LEDs); the 7-segment display is unchanged.
 void sendeBalkenAnzeige(uint8_t ledIndex);
 
-// Lässt die Störungs-LED mit 1 Hz blinken, solange Zustand == 2 (STÖRUNG).
-// Muss regelmäßig in loop() aufgerufen werden.
+// Blinks the fault LED at 1 Hz while state == 2 (FAULT).
+// Must be called regularly from loop().
 void blinken(int8_t zustand);
 
-// Setzt den Blinkzustand zurück. main.cpp ruft das bei jedem Zustandswechsel
-// auf, damit das Blinken sauber von vorn beginnt.
+// Resets the blink state. main.cpp calls this on every state change so that
+// blinking restarts cleanly from the beginning.
 void setzeSignalZustand(bool zustand);
 
 #endif

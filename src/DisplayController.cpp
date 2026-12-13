@@ -1,28 +1,24 @@
 /**
  * DisplayController.cpp
  *
- * Steuert die Balkenanzeige (5 Stufen 0 bis 4) und die 7-Segment-Anzeige über zwei
- * kaskadierte Schieberegister.
- * 
- * Desweiteren werden über drei zusätzliche PINs EIN-LED, AUS-LED,
- * sowie das Blinken der Störungs-LED.
+*Drives the bar display (5 levels, 0 to 4) and the 7-segment display
+*through two cascaded shift registers (74HC595).
+*Three additional pins control the fan status LEDs (ON, OFF, FAULT).
  */
 
 
 #include "DisplayController.h"
 #include "PinMap.h"
 
-// Variablen für das 1-Hz-Blinken (Störung)
+// Variables for blinking the FAULT LED(1Hz)
 unsigned long letzteBlinkZeit = 0;
 bool signalZustand = false;
 
-// Globaler Speicher für die aktuellen Indizes beider Register
+// Currently displayed values for the 7-segment display and the bar display
 byte aktuellesSegment = 0; // Index 0..9 für 7-Segment
 byte aktuellesLED = 0;     // Index 0..4 für Balkenanzeige
 
-
-//Baustein 1 und Baustein 2 sind zwei kaskadierte Schieberegister, die über die Pins DATA_PIN, CLOCK_PIN und LATCH_PIN angesteuert werden.
-// Baustein 2: Balkenanzeige (2. Register)
+// Unit 2: Bar display (2nd register)
 const byte barPatterns[10] = {
   0b11111111, // 0 LEDs aktiv        
   0b11111110, // 1 LED  aktiv
@@ -36,7 +32,7 @@ const byte barPatterns[10] = {
   0b11111111
   };
 
-// Baustein 3: 7-Segment-Anzeige (1. Register)
+// Unit 1: 7-Segment display (1st register)
 const byte digitPatterns[10] = {
   0b01000000, // 0: Zahl 0 aktiv
   0b01111001, // 1  Zahl 1 aktiv
