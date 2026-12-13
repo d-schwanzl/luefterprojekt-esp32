@@ -40,16 +40,16 @@ int8_t lastDisplayState = -1;
 // //Modul 1-3
 
 // Modul 3
-uint8_t aktuelleZahl = 0; // Ausgabe Zahl auf Anzeige
+uint8_t latestStage = 0; // Ausgabe Zahl auf Anzeige
 // Modul 3
-int stabileZahl = 0; // Das ist die stabile Zahl die übergeben wird
-int lasttimeSegment = 0;
-int lastSegment = 0;
+int stableStage = 0; // Das ist die stabile Zahl die übergeben wird
+int stageChangeTime = 0;
+int candidateStage = 0;
 
 // Variablen LEDs der Lüfterstatusanzeige im Webinterface
-bool LedLuefterAn = false;
-bool LedLuefterAus = true;
-bool LedLuefterStoerung = false;
+bool ledFanOn = false;
+bool ledFanOff = true;
+bool ledFanFault = false;
 
 // Modul 1
 // Tasterentprellung
@@ -403,9 +403,9 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
       lastLoggedStage = currentStage;
     }
 
-    aktuelleZahl = currentStage;
+    latestStage = currentStage;
   }
-  measuredStage = aktuelleZahl;
+  measuredStage = latestStage;
 
 
 // Block 1: evaluate state: ON / OFF / FAULT
@@ -452,25 +452,25 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
       
       latchPuls(LED_EIN);
       // Serial.println("0 -> [BETRIEB / EIN] | LED_EIN aktiv");
-      LedLuefterAn = true;
-      LedLuefterAus = false;
-      LedLuefterStoerung = false;
+      ledFanOn = true;
+      ledFanOff = false;
+      ledFanFault = false;
       break;
 
     case 1:
        latchPuls(LED_AUS);
       // Serial.println("1 -> [AUS] | LED_AUS aktiv");
-      LedLuefterAus = true;
-      LedLuefterAn = false;
-      LedLuefterStoerung = false;
+      ledFanOff = true;
+      ledFanOn = false;
+      ledFanFault = false;
 
       break;
 
     case 2:
       // Serial.println("2 -> [STÖRUNG] | LED_STÖRUNG blinkt mit 1 Hz");
-      LedLuefterStoerung = true;
-      LedLuefterAn = false;
-      LedLuefterAus = false;
+      ledFanFault = true;
+      ledFanOn = false;
+      ledFanOff = false;
       break;
     }
 
@@ -478,12 +478,12 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
   }
 
   /*An Quelldatei des C++‑Display‑Controllers zur Auswertung senden*/
-  int balkenWert = (fanState  == LUEFTER_AUS || targetStage < 0) ? 0 : targetStage;
+  int barLevel = (fanState  == LUEFTER_AUS || targetStage < 0) ? 0 : targetStage;
   // Zur Sicherheit auf den Bereich 0..4 begrenzen
-  if (balkenWert > 4)
-    balkenWert = 4;
-  if (balkenWert < 0)
-    balkenWert = 0;
+  if (barLevel > 4)
+    barLevel = 4;
+  if (barLevel < 0)
+    barLevel = 0;
 
   blinken(displayState);  // Sende den Zustand der drei LEDs an die Steuerung
 
@@ -492,31 +492,31 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
 
 
 
-  if (aktuelleZahl != lastSegment)
+  if (latestStage != candidateStage)
   {
-    lastSegment = aktuelleZahl;
-    lasttimeSegment = millis();
+    candidateStage = latestStage;
+    stageChangeTime = millis();
   }
   // Keinen falschen Segmentwert-Ausreißer  übergeben(Abfangen): Stufe muss mindestens 100 ms stabil sein.
-  if (millis() - lasttimeSegment > 100)
+  if (millis() - stageChangeTime > 100)
   { 
-  sendeBalkenAnzeige(balkenWert); // Sende die Pulsweitenmodulationsstufe: 0-4 an Pin
-  sendeSegment(aktuelleZahl);     // Sende den Wert Drehzahlstufe, Geschwindigkeit des Lüfters an Pin
-  stabileZahl = lastSegment;
+  sendeBalkenAnzeige(barLevel); // Sende die Pulsweitenmodulationsstufe: 0-4 an Pin
+  sendeSegment(latestStage);     // Sende den Wert Drehzahlstufe, Geschwindigkeit des Lüfters an Pin
+  stableStage = candidateStage;
 
   /*Werte an Gateway senden*/
-  sendeWertLedLuefterAus(LedLuefterAus);
-  sendeWertLedLuefterAn(LedLuefterAn);
-  sendeWertLedLuefterStoerung(LedLuefterStoerung);
-  sendeBalkenWertBeiAenderung(balkenWert);
-  sendeSegmentWertbeiAenderung(stabileZahl); 
+  sendeWertLedLuefterAus(ledFanOff);
+  sendeWertLedLuefterAn(ledFanOn);
+  sendeWertLedLuefterStoerung(ledFanFault);
+  sendeBalkenWertBeiAenderung(barLevel);
+  sendeSegmentWertbeiAenderung(stableStage); 
   // Sendet die aktuelle Lüfterdrehzahl zur Verarbeitung
-static uint16_t angezeigteRpm = 0;
-if (currentRpm == 0 || abs((int)currentRpm - (int)angezeigteRpm) > 45)
+static uint16_t displayedRpm = 0;
+if (currentRpm == 0 || abs((int)currentRpm - (int)displayedRpm) > 45)
 {
-  angezeigteRpm = currentRpm;
+  displayedRpm = currentRpm;
 }
-sendeAktuelleRPM(angezeigteRpm);
+sendeAktuelleRPM(displayedRpm);
   }
 
 
