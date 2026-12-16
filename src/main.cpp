@@ -1,22 +1,18 @@
 /*
-Dieser Versionsstand ist funktionsfähig
-
- * main.cpp: Lüftersteuerung (ESP32)
- 
- * Steuert einen PWM-geregelten Lüfter in vier Stufen. Bedienung über
- * physische Taster (Ein, Aus, Hoch, Runter) oder über das Webinterface.
- * Die Drehzahl wird über das Tachosignal gemessen; steht der Lüfter trotz
- * Ansteuerung still, wechselt die Steuerung in den Zustand STÖRUNG.
- */
-
- /*
- * Kommunikation mit dem Webinterface (JSON-Zeilen über USB-Serial):
- *   ESP32 -> Web : Messwerte/Zustände, siehe GatewaySerial.cpp
- *   Web -> ESP32 : {"type":"command","action":"ein|aus|hoch|runter"}
- *                  (verarbeitet in processIncomingSerial())
+ * main.cpp - fan controller (ESP32-H2)
  *
- * Ablauf in loop(): Befehle lesen -> Taster auswerten -> PWM setzen ->
- * Drehzahl messen -> Zustand bestimmen -> Anzeigen und Gateway aktualisieren.
+ * Controls a PWM-driven fan in four speed stages, operated by push buttons
+ * (ON, OFF, UP, DOWN) or through the web interface. The speed is measured
+ * from the tacho signal; if the fan stands still although it is being
+ * driven, the controller enters the FAULT state.
+ *
+ * Communication with the web interface (JSON lines over USB serial):
+ *   ESP32 -> Web : measured values and states, see GatewaySerial.cpp
+ *   Web -> ESP32 : {"type":"command","action":"ein|aus|hoch|runter"}
+ *                  (handled in processIncomingSerial())
+ *
+ * Sequence in loop(): read commands -> evaluate buttons -> set PWM ->
+ * measure speed -> determine state -> update displays and gateway.
  */
 
 #include <Arduino.h>
@@ -26,62 +22,51 @@ Dieser Versionsstand ist funktionsfähig
 #include "DisplayController.h"
 #include "TachoStage.h"
 
-int8_t displayState = 1; // Startzustand 1 (AUS)
+int8_t displayState = 1; // 0 = ON, 1 = OFF, 2 = FAULT
 
 uint16_t currentRpm = 0;
 unsigned long lastDisplayUpdate = 0;
 const unsigned long DISPLAY_INTERVAL = 100; // ms
-bool faultSuppressed = false;          // Verhindert, dass die LED‑Störung Wird beim Boost angezeigt, Die Störung kann erst angegangen werden, wenn der Boost‑Zustand nicht mehr besteht
+bool faultSuppressed = false;               // true during the start boost: no fault detection
 
 uint8_t measuredStage = 0; // Current fan stage (0..9), derived from the RPM, not the RPM itself
 
-int8_t lastDisplayState = -1;
+int8_t lastDisplayState = -1; // -1 forces an update on the first pass
 
-// //Modul 1-3
-
-// Modul 3
-uint8_t latestStage = 0; // Ausgabe Zahl auf Anzeige
-// Modul 3
-int stableStage = 0; // Das ist die stabile Zahl die übergeben wird
+uint8_t latestStage = 0; // latest stage (0..9) from the RPM
+int stableStage = 0;     // stable stage, sent to the gateway
 int stageChangeTime = 0;
 int candidateStage = 0;
 
-// Variablen LEDs der Lüfterstatusanzeige im Webinterface
+// Status flags for the web interface
 bool ledFanOn = false;
 bool ledFanOff = true;
 bool ledFanFault = false;
 
-// Modul 1
-// Tasterentprellung
-
 const uint32_t DEBOUNCE_MS = 50;
 
-// Variablendeklaration Tachomessung
-
-// Getrennte Entprell-Zeitstempel pro Taster
+// Separate debounce timestamp for each button
 volatile uint32_t lastLuefterOnTime = 0;
 volatile uint32_t lastLuefterOffTime = 0;
 
-// ISR und loop-PWM
-int targetStage = -1;
+int targetStage = -1; // requested stage 0..4, -1 = off
 
 unsigned long boostStartTime = 0;
 
 bool boostActive = false;
-volatile uint8_t currentDutyCycle = 0; // aktueller PWM-Wert zum Vergleichen, 0-255
+volatile uint8_t currentDutyCycle = 0; // 0..255, inverted: 255 = off
 
-// Die Softwarezustände
 enum luefter_zustand_t
 {
   LUEFTER_AUS = 0,
   LUEFTER_EIN = 1,
   LUEFTER_STOERUNG = 3,
-  Tasternichtgedrueckt = 4
+  Tasternichtgedrueckt = 4 // currently unused
 };
-// Softwarezustände der Taster: hoch, runter
+// Requests from the UP/DOWN buttons and the web interface
 enum luefter_pwm_stage
 {
-  LUEFTER_STAGE_0 = 0,
+  LUEFTER_STAGE_0 = 0, // no request pending
   LUEFTER_STAGE_UP = 1,
   LUEFTER_STAGE_DOWN = 2
 };
@@ -99,13 +84,12 @@ void IRAM_ATTR LuefterOffISR()
   fanState = LUEFTER_AUS;
 }
 
-// Lüfter einschalten
 void IRAM_ATTR LuefterOnISR()
 {
   uint32_t now = millis();
   if (now - lastLuefterOnTime < DEBOUNCE_MS)
   {
-    lastLuefterOnTime = now; // Prell-Timer bei jedem Impuls neu starten
+    lastLuefterOnTime = now; // restart the debounce timer on every edge
     return;
   }
   lastLuefterOnTime = now;
@@ -171,12 +155,11 @@ void latchPuls(uint8_t pin)
 }
 
 
-// Setup-Teil
 void setup()
 {
 
   Serial.begin(115200);
-  initGatewaySerial(115200); // Startet die Serielle Kommunikation mit dem Gateway.
+  initGatewaySerial(115200);
 
   pinMode(TACHO_PIN, INPUT_PULLDOWN);
   pinMode(BUTTON_OFF_PIN, INPUT);
@@ -185,7 +168,6 @@ void setup()
   pinMode(BUTTON_UP_PIN, INPUT_PULLUP);
   pinMode(OUTPUT_PWM_PIN, OUTPUT);
 
-  // Pins 7-Segment / Balken
   pinMode(DATA_PIN, OUTPUT);
   pinMode(LATCH_PIN, OUTPUT);
   pinMode(CLOCK_PIN, OUTPUT);
@@ -194,10 +176,9 @@ void setup()
   digitalWrite(LATCH_PIN, LOW);
   digitalWrite(CLOCK_PIN, LOW);
 
-  // Initialwert setzen: Display: Balkenanzeige und 7‑Segment‑Anzeige.
+  // Show 0 on both displays
   sendeDaten(0, 0);
 
-  // Pins der Statusanzeige
   pinMode(LED_ON_PIN, INPUT_PULLUP);
   pinMode(LED_OFF_PIN, INPUT_PULLUP);
   pinMode(LED_FAULT_PIN, OUTPUT);
@@ -216,17 +197,15 @@ void setup()
       LuefterOnISR,
       RISING);
 
-  // Tacho-Interrupt auslagern & starten
   initTacho(TACHO_PIN);
 
-  // PWM
   ledcAttach(OUTPUT_PWM_PIN, 25000, 8);
   ledcWrite(OUTPUT_PWM_PIN, 0);
 
 
 }
 
-// Das ist die Funktion, die die Befehle der vier Tasten verarbeitet, die in den Mikrocontroller gelangen vom Webinterface
+// Handles the commands (on, off, up, down) sent by the web interface
 void processIncomingSerial()
 {
   if (Serial.available() > 0)
@@ -239,7 +218,7 @@ void processIncomingSerial()
     StaticJsonDocument<128> doc;
     DeserializationError error = deserializeJson(doc, input);
     if (error)
-      return; // ungültiges JSON ignorieren
+      return; // ignore invalid JSON
 
     if (doc["type"] == "command")
     {
@@ -274,27 +253,11 @@ void processIncomingSerial()
 
 void loop()
 {
-// Rufe die serielle input auf: Sind Befehle vom Web-Interface eingetroffen?
 processIncomingSerial();  
 
-  tasterHochRunterVerarbeiten(); // Taster gedrückt, physisch hoch/runter
+  tasterHochRunterVerarbeiten();
   if (fanState == LUEFTER_EIN)
   {
-  // -------------------------------------
-  // Stage up/down logic
-  // -------------------------------------
-  // LUEFTER_STAGE_0   : no up/down request pending
-  // LUEFTER_STAGE_UP  : request to go up one fan stage
-  // LUEFTER_STAGE_DOWN: request to go down one fan stage
-  // stageRequest: pending up/down request. Set by
-  //                     tasterHochRunterVerarbeiten() (buttons) or
-  //                     processIncomingSerial() (web), and reset to
-  //                     LUEFTER_STAGE_0 below once handled.
-  // targetStage  : current stage 0..4 (-1 = fan off)
-
-
-
-    // Hochschalten (Maximal bis Stufe 4)
     if (stageRequest == LUEFTER_STAGE_UP)
     {
       if (targetStage == -1)
@@ -303,36 +266,35 @@ processIncomingSerial();
         boostActive = false;
       }
       if (targetStage < 4)
-      { // Erlaubt das Hochzählen nur bis max. 4
+      {
         targetStage++;
-        // Serial.print("[TASTER] HOCH -> Neue Soll-Stufe: ");
+       
       }
       stageRequest = LUEFTER_STAGE_0;
     }
 
-    // Runterschalten (Minimal bis Stufe 0)
     if (stageRequest == LUEFTER_STAGE_DOWN)
     {
       if (targetStage > 0)
-      { // Erlaubt das Runterzählen nur bis min. 0
+      {
         targetStage--;
-        // Serial.print("[TASTER] RUNTER -> Neue Soll-Stufe: ");
+       
       }
       stageRequest = LUEFTER_STAGE_0;
     }
 
-    // Abfrage der Button-Stufe
+    // PWM is inverted: 255 = fan off, 0 = full speed
     switch (targetStage)
     {
-    case 0:                           // Stufe Null Lüfter AUS
-      ledcWrite(OUTPUT_PWM_PIN, 255); // Lüfter aus (invertiert)
+    case 0:
+      ledcWrite(OUTPUT_PWM_PIN, 255);
       currentDutyCycle = 255;
-      boostActive = false; // Scharfschalten für den nächsten Start in Stufe 1
+      boostActive = false; // re-arm the boost for the next start in stage 1
       faultSuppressed = false;
       break;
       
 
-case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
+case 1: // Stage 1: lowest speed, starts with a 1300 ms boost
   if (!boostActive)
   {
     boostStartTime = millis();
@@ -346,34 +308,34 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
     unsigned long t = millis() - boostStartTime;
     if (t >= 1300)
     {
-      ledcWrite(OUTPUT_PWM_PIN, 240); // Zielwert für Stufe 1 (invertiert)
+      ledcWrite(OUTPUT_PWM_PIN, 240); // target value for stage 1
       currentDutyCycle = 240;
     }
     if (t >= 2500)
     {
-      faultSuppressed = false;   // Störungserkennung erst jetzt aktiv
+      faultSuppressed = false;   // fault detection is active from here on
     }
   }
   break;
 
-    case 2:                           // Zweite Stufe
-      ledcWrite(OUTPUT_PWM_PIN, 220); //(invertiert)
+    case 2:
+      ledcWrite(OUTPUT_PWM_PIN, 220);
       currentDutyCycle = 220;
-      boostActive = true; // Verriegelt lassen
+      boostActive = true; // no boost needed above stage 1
       faultSuppressed = false;
       break;
 
-    case 3:                           // Dritte Stufe
-      ledcWrite(OUTPUT_PWM_PIN, 175); //(invertiert)
+    case 3:
+      ledcWrite(OUTPUT_PWM_PIN, 175);
       currentDutyCycle = 175;
-      boostActive = true; // Verriegelt lassen
+      boostActive = true;
       faultSuppressed = false;
       break;
 
-    case 4:                         // Vierte Drehstufe (Vollgas)
-      ledcWrite(OUTPUT_PWM_PIN, 0); //(invertiert)
+    case 4:
+      ledcWrite(OUTPUT_PWM_PIN, 0);
       currentDutyCycle = 0;
-      boostActive = true; // Verriegelt lassen
+      boostActive = true;
       faultSuppressed = false;
       break;
     }
@@ -382,15 +344,14 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
   if (fanState == LUEFTER_AUS)
   {
 
-    ledcWrite(OUTPUT_PWM_PIN, 255); //(invertiert)
+    ledcWrite(OUTPUT_PWM_PIN, 255);
     currentDutyCycle = 255;
     targetStage = -1;
   }
 
-  // 1. Tacho-Daten verarbeiten (berechnet RPM & fängt Stillstand ab)
+  // returns 0 if the fan stands still
   currentRpm = processTachoRpm();
 
-  // 2. Anzeigelogik & Stufenberechnung
   if (millis() - lastDisplayUpdate >= DISPLAY_INTERVAL)
   {
     lastDisplayUpdate = millis();
@@ -408,15 +369,15 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
   measuredStage = latestStage;
 
 
-// Block 1: evaluate state: ON / OFF / FAULT
+// Evaluate state: ON / OFF / FAULT
 
   if (measuredStage == 0 && targetStage > 0)
   {
-    // Bei Booststufe
+    // Ignore standstill during the start boost
     if (!faultSuppressed)
     {
       fanState = LUEFTER_STOERUNG;
-      displayState = 2; // FAULT
+      displayState = 2;
 
       ledcWrite(OUTPUT_PWM_PIN, 255);
       currentDutyCycle = 255;
@@ -426,17 +387,17 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
 
   else if (currentDutyCycle < 255 && measuredStage >= 1)
   {
-    displayState = 0; // EIN
+    displayState = 0;
   }
   else
   {
     if (fanState != LUEFTER_STOERUNG)
     {
-      displayState = 1; // AUS
+      displayState = 1;
     }
   }
 
-  // Zustandswechsel verarbeiten Baustein 1: LED an Ausstörung.
+  // On state change: update the status LEDs and web interface flags
   if (displayState != lastDisplayState)
   {
     digitalWrite(LED_ON_PIN, LOW);
@@ -444,14 +405,14 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
     digitalWrite(LED_FAULT_PIN, LOW);
     setzeSignalZustand(false);
 
-    // Serial.print("[STATUS-WECHSEL]: ZUSTAND ");
+
 
     switch (displayState)
     {
     case 0:
       
       latchPuls(LED_ON_PIN);
-      // Serial.println("0 -> [BETRIEB / EIN] | LED_EIN aktiv");
+     
       ledFanOn = true;
       ledFanOff = false;
       ledFanFault = false;
@@ -459,7 +420,7 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
 
     case 1:
        latchPuls(LED_OFF_PIN);
-      // Serial.println("1 -> [AUS] | LED_AUS aktiv");
+     
       ledFanOff = true;
       ledFanOn = false;
       ledFanFault = false;
@@ -467,8 +428,8 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
       break;
 
     case 2:
-      // Serial.println("2 -> [STÖRUNG] | LED_STÖRUNG blinkt mit 1 Hz");
-      ledFanFault = true;
+
+    ledFanFault = true;
       ledFanOn = false;
       ledFanOff = false;
       break;
@@ -477,15 +438,13 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
     lastDisplayState = displayState;
   }
 
-  /*An Quelldatei des C++‑Display‑Controllers zur Auswertung senden*/
   int barLevel = (fanState  == LUEFTER_AUS || targetStage < 0) ? 0 : targetStage;
-  // Zur Sicherheit auf den Bereich 0..4 begrenzen
   if (barLevel > 4)
     barLevel = 4;
   if (barLevel < 0)
     barLevel = 0;
 
-  blinken(displayState);  // Sende den Zustand der drei LEDs an die Steuerung
+  blinken(displayState);  // Blink the fault LED while in FAULT state
 
 
 
@@ -497,20 +456,20 @@ case 1: // Erste Langsame Stufe mit 1300ms Anlaufboost
     candidateStage = latestStage;
     stageChangeTime = millis();
   }
-  // Keinen falschen Segmentwert-Ausreißer  übergeben(Abfangen): Stufe muss mindestens 100 ms stabil sein.
-  if (millis() - stageChangeTime > 100)
+ // Update outputs only after the stage has been unchanged for more than 100 ms
+ if (millis() - stageChangeTime > 100)
   { 
-  sendeBalkenAnzeige(barLevel); // Sende die Pulsweitenmodulationsstufe: 0-4 an Pin
-  sendeSegment(latestStage);     // Sende den Wert Drehzahlstufe, Geschwindigkeit des Lüfters an Pin
+  sendeBalkenAnzeige(barLevel); // requested stage (0..4) on the bar display
+  sendeSegment(latestStage);     // measured stage (0..9) on the 7-segment display
   stableStage = candidateStage;
 
-  /*Werte an Gateway senden*/
+  // Send values to the gateway
   sendeWertLedLuefterAus(ledFanOff);
   sendeWertLedLuefterAn(ledFanOn);
   sendeWertLedLuefterStoerung(ledFanFault);
   sendeBalkenWertBeiAenderung(barLevel);
   sendeSegmentWertbeiAenderung(stableStage); 
-  // Sendet die aktuelle Lüfterdrehzahl zur Verarbeitung
+  // Send the fan speed; small changes (up to 45 RPM) are ignored
 static uint16_t displayedRpm = 0;
 if (currentRpm == 0 || abs((int)currentRpm - (int)displayedRpm) > 45)
 {
