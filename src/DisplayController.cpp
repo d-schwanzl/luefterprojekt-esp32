@@ -62,7 +62,7 @@ void displayBegin()
   digitalWrite(CLOCK_PIN, LOW);
   
   // Set the initial value (display '0', bar 0)
-  sendeDaten(0, 0);
+  writeDisplays(0, 0);
 
   // Status LED pins
   pinMode(LED_ON_PIN, OUTPUT);
@@ -75,13 +75,13 @@ void displayBegin()
 }
 
 // Sets the blink state of the fault LED from outside (main.cpp calls it on every state change)
-void setzeSignalZustand(bool ledOn)
+void setFaultLedState(bool ledOn)
 {
   faultLedOn = ledOn;
 }
 
 // Blinks the fault LED at 1 Hz (toggles every 500 ms) while state == 2 (FAULT)
-void blinken(int8_t state)
+void blinkFaultLed(int8_t state)
 {
   if (state == 2)
   {
@@ -95,10 +95,10 @@ void blinken(int8_t state)
 }
 
 // Main function: sends both bytes to the cascade in one transfer
-void sendeDaten(byte segmentIndex, byte ledIndex)
+void writeDisplays(byte digit, byte barLevel)
 {
-  currentDigit = segmentIndex; // remember the index
-  currentBarLevel = ledIndex; // remember the index
+  currentDigit = digit; // remember the digit
+  currentBarLevel = barLevel; // remember the barLevel
 
 
 
@@ -115,15 +115,15 @@ void sendeDaten(byte segmentIndex, byte ledIndex)
 }
 
 // Helper: changes only the 7-segment display
-void sendeSegment(byte segmentIndex)
+void showDigit(byte digit)
 {
-  sendeDaten(segmentIndex, currentBarLevel);
+  writeDisplays(digit, currentBarLevel);
 }
 
 // Helper: changes only the bar display
-void sendeBalkenAnzeige(byte ledIndex)
+void showBarLevel(byte barLevel)
 { 
-  sendeDaten(currentDigit, ledIndex);
+  writeDisplays(currentDigit, barLevel);
 }
 
 

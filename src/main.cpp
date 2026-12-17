@@ -25,8 +25,8 @@
 int8_t displayState = 1; // 0 = ON, 1 = OFF, 2 = FAULT
 
 uint16_t currentRpm = 0;
-unsigned long lastDisplayUpdate = 0;
-const unsigned long DISPLAY_INTERVAL = 100; // ms
+unsigned long lastStageUpdate = 0;
+const unsigned long STAGE_UPDATE_INTERVAL = 100; // ms
 bool faultSuppressed = false;               // true during the start boost: no fault detection
 
 uint8_t measuredStage = 0; // Current fan stage (0..9), derived from the RPM, not the RPM itself
@@ -46,8 +46,8 @@ bool ledFanFault = false;
 const uint32_t DEBOUNCE_MS = 50;
 
 // Separate debounce timestamp for each button
-volatile uint32_t lastLuefterOnTime = 0;
-volatile uint32_t lastLuefterOffTime = 0;
+volatile uint32_t lastFanOnTime = 0;
+volatile uint32_t lastFanOffTime = 0;
 
 int targetStage = -1; // requested stage 0..4, -1 = off
 
@@ -56,52 +56,51 @@ unsigned long boostStartTime = 0;
 bool boostActive = false;
 volatile uint8_t currentDutyCycle = 0; // 0..255, inverted: 255 = off
 
-enum luefter_zustand_t
+enum FanStateType
 {
-  LUEFTER_AUS = 0,
-  LUEFTER_EIN = 1,
-  LUEFTER_STOERUNG = 3,
-  Tasternichtgedrueckt = 4 // currently unused
+  FAN_OFF = 0,
+  FAN_ON = 1,
+  FAN_FAULT = 3,
 };
 // Requests from the UP/DOWN buttons and the web interface
-enum luefter_pwm_stage
+enum StageRequestType
 {
-  LUEFTER_STAGE_0 = 0, // no request pending
-  LUEFTER_STAGE_UP = 1,
-  LUEFTER_STAGE_DOWN = 2
+  STAGE_REQUEST_NONE = 0, // no request pending
+  STAGE_REQUEST_UP = 1,
+  STAGE_REQUEST_DOWN = 2
 };
 
-volatile luefter_zustand_t fanState = LUEFTER_AUS;
-volatile luefter_pwm_stage stageRequest = LUEFTER_STAGE_0;
+volatile FanStateType fanState = FAN_OFF;
+volatile StageRequestType stageRequest = STAGE_REQUEST_NONE;
 
 // Interrupt handlers for the OFF and ON push buttons (debounced)
-void IRAM_ATTR LuefterOffISR()
+void IRAM_ATTR fanOffISR()
 {
   uint32_t now = millis();
-  if (now - lastLuefterOffTime < DEBOUNCE_MS)
+  if (now - lastFanOffTime < DEBOUNCE_MS)
     return;
-  lastLuefterOffTime = now;
-  fanState = LUEFTER_AUS;
+  lastFanOffTime = now;
+  fanState = FAN_OFF;
 }
 
-void IRAM_ATTR LuefterOnISR()
+void IRAM_ATTR fanOnISR()
 {
   uint32_t now = millis();
-  if (now - lastLuefterOnTime < DEBOUNCE_MS)
+  if (now - lastFanOnTime < DEBOUNCE_MS)
   {
-    lastLuefterOnTime = now; // restart the debounce timer on every edge
+    lastFanOnTime = now; // restart the debounce timer on every edge
     return;
   }
-  lastLuefterOnTime = now;
-  if (fanState != LUEFTER_STOERUNG)
+  lastFanOnTime = now;
+  if (fanState != FAN_FAULT)
   {
-    fanState = LUEFTER_EIN;
+    fanState = FAN_ON;
   }
 }
 
 // Polls the up/down buttons: sets a one-shot request on the first press and
 // re-arms only after the button has been released for 30 ms
-void tasterHochRunterVerarbeiten()
+void handleUpDownButtons()
 {
   static bool upArmed = true, downArmed = true;
   static uint32_t upReleaseTime = 0, downReleaseTime = 0;
@@ -115,7 +114,7 @@ void tasterHochRunterVerarbeiten()
     upReleaseTime = 0;
     if (upArmed)
     {
-      stageRequest = LUEFTER_STAGE_UP;
+      stageRequest = STAGE_REQUEST_UP;
       upArmed = false;
     }
   }
@@ -132,7 +131,7 @@ void tasterHochRunterVerarbeiten()
     downReleaseTime = 0;
     if (downArmed)
     {
-      stageRequest = LUEFTER_STAGE_DOWN;
+      stageRequest = STAGE_REQUEST_DOWN;
       downArmed = false;
     }
   }
@@ -146,7 +145,7 @@ void tasterHochRunterVerarbeiten()
 }
 
 // Short pulse: drive the pin LOW for 10 ms, then release it (pull-up takes over); used for the status LEDs
-void latchPuls(uint8_t pin)
+void pulseLatch(uint8_t pin)
 {
   digitalWrite(pin, LOW);
   pinMode(pin, OUTPUT);
@@ -177,7 +176,7 @@ void setup()
   digitalWrite(CLOCK_PIN, LOW);
 
   // Show 0 on both displays
-  sendeDaten(0, 0);
+  writeDisplays(0, 0);
 
   pinMode(LED_ON_PIN, INPUT_PULLUP);
   pinMode(LED_OFF_PIN, INPUT_PULLUP);
@@ -189,12 +188,12 @@ void setup()
 
   attachInterrupt(
       digitalPinToInterrupt(BUTTON_OFF_PIN),
-      LuefterOffISR,
+      fanOffISR,
       RISING);
 
   attachInterrupt(
       digitalPinToInterrupt(BUTTON_ON_PIN),
-      LuefterOnISR,
+      fanOnISR,
       RISING);
 
   initTacho(TACHO_PIN);
@@ -226,22 +225,22 @@ void processIncomingSerial()
 
       if (action == "ein")
       {
-        if (fanState != LUEFTER_STOERUNG)
+        if (fanState != FAN_FAULT)
         {
-          fanState = LUEFTER_EIN;
+          fanState = FAN_ON;
         }
       }
       else if (action == "aus")
       {
-        fanState = LUEFTER_AUS;
+        fanState = FAN_OFF;
       }
       else if (action == "hoch")
       {
-        stageRequest = LUEFTER_STAGE_UP;
+        stageRequest = STAGE_REQUEST_UP;
       }
       else if (action == "runter")
       {
-        stageRequest = LUEFTER_STAGE_DOWN;
+        stageRequest = STAGE_REQUEST_DOWN;
       }
     }
   }
@@ -255,10 +254,10 @@ void loop()
 {
 processIncomingSerial();  
 
-  tasterHochRunterVerarbeiten();
-  if (fanState == LUEFTER_EIN)
+  handleUpDownButtons();
+  if (fanState == FAN_ON)
   {
-    if (stageRequest == LUEFTER_STAGE_UP)
+    if (stageRequest == STAGE_REQUEST_UP)
     {
       if (targetStage == -1)
       {
@@ -270,17 +269,17 @@ processIncomingSerial();
         targetStage++;
        
       }
-      stageRequest = LUEFTER_STAGE_0;
+      stageRequest = STAGE_REQUEST_NONE;
     }
 
-    if (stageRequest == LUEFTER_STAGE_DOWN)
+    if (stageRequest == STAGE_REQUEST_DOWN)
     {
       if (targetStage > 0)
       {
         targetStage--;
        
       }
-      stageRequest = LUEFTER_STAGE_0;
+      stageRequest = STAGE_REQUEST_NONE;
     }
 
     // PWM is inverted: 255 = fan off, 0 = full speed
@@ -341,7 +340,7 @@ case 1: // Stage 1: lowest speed, starts with a 1300 ms boost
     }
   }
 
-  if (fanState == LUEFTER_AUS)
+  if (fanState == FAN_OFF)
   {
 
     ledcWrite(OUTPUT_PWM_PIN, 255);
@@ -352,9 +351,9 @@ case 1: // Stage 1: lowest speed, starts with a 1300 ms boost
   // returns 0 if the fan stands still
   currentRpm = processTachoRpm();
 
-  if (millis() - lastDisplayUpdate >= DISPLAY_INTERVAL)
+  if (millis() - lastStageUpdate >= STAGE_UPDATE_INTERVAL)
   {
-    lastDisplayUpdate = millis();
+    lastStageUpdate = millis();
 
     uint8_t currentStage = getStageFromRpm(currentRpm);
 
@@ -376,7 +375,7 @@ case 1: // Stage 1: lowest speed, starts with a 1300 ms boost
     // Ignore standstill during the start boost
     if (!faultSuppressed)
     {
-      fanState = LUEFTER_STOERUNG;
+      fanState = FAN_FAULT;
       displayState = 2;
 
       ledcWrite(OUTPUT_PWM_PIN, 255);
@@ -391,7 +390,7 @@ case 1: // Stage 1: lowest speed, starts with a 1300 ms boost
   }
   else
   {
-    if (fanState != LUEFTER_STOERUNG)
+    if (fanState != FAN_FAULT)
     {
       displayState = 1;
     }
@@ -403,7 +402,7 @@ case 1: // Stage 1: lowest speed, starts with a 1300 ms boost
     digitalWrite(LED_ON_PIN, LOW);
     digitalWrite(LED_OFF_PIN, LOW);
     digitalWrite(LED_FAULT_PIN, LOW);
-    setzeSignalZustand(false);
+    setFaultLedState(false);
 
 
 
@@ -411,7 +410,7 @@ case 1: // Stage 1: lowest speed, starts with a 1300 ms boost
     {
     case 0:
       
-      latchPuls(LED_ON_PIN);
+      pulseLatch(LED_ON_PIN);
      
       ledFanOn = true;
       ledFanOff = false;
@@ -419,7 +418,7 @@ case 1: // Stage 1: lowest speed, starts with a 1300 ms boost
       break;
 
     case 1:
-       latchPuls(LED_OFF_PIN);
+       pulseLatch(LED_OFF_PIN);
      
       ledFanOff = true;
       ledFanOn = false;
@@ -438,13 +437,13 @@ case 1: // Stage 1: lowest speed, starts with a 1300 ms boost
     lastDisplayState = displayState;
   }
 
-  int barLevel = (fanState  == LUEFTER_AUS || targetStage < 0) ? 0 : targetStage;
+  int barLevel = (fanState  == FAN_OFF || targetStage < 0) ? 0 : targetStage;
   if (barLevel > 4)
     barLevel = 4;
   if (barLevel < 0)
     barLevel = 0;
 
-  blinken(displayState);  // Blink the fault LED while in FAULT state
+  blinkFaultLed(displayState);  // Blink the fault LED while in FAULT state
 
 
 
@@ -459,23 +458,23 @@ case 1: // Stage 1: lowest speed, starts with a 1300 ms boost
  // Update outputs only after the stage has been unchanged for more than 100 ms
  if (millis() - stageChangeTime > 100)
   { 
-  sendeBalkenAnzeige(barLevel); // requested stage (0..4) on the bar display
-  sendeSegment(latestStage);     // measured stage (0..9) on the 7-segment display
+  showBarLevel(barLevel); // requested stage (0..4) on the bar display
+  showDigit(latestStage);     // measured stage (0..9) on the 7-segment display
   stableStage = candidateStage;
 
   // Send values to the gateway
-  sendeWertLedLuefterAus(ledFanOff);
-  sendeWertLedLuefterAn(ledFanOn);
-  sendeWertLedLuefterStoerung(ledFanFault);
-  sendeBalkenWertBeiAenderung(barLevel);
-  sendeSegmentWertbeiAenderung(stableStage); 
+  sendLedFanOff(ledFanOff);
+  sendLedFanOn(ledFanOn);
+  sendLedFanFault(ledFanFault);
+  sendBarLevelOnChange(barLevel);
+  sendDigitOnChange(stableStage); 
   // Send the fan speed; small changes (up to 45 RPM) are ignored
 static uint16_t displayedRpm = 0;
 if (currentRpm == 0 || abs((int)currentRpm - (int)displayedRpm) > 45)
 {
   displayedRpm = currentRpm;
 }
-sendeAktuelleRPM(displayedRpm);
+sendCurrentRpm(displayedRpm);
   }
 
 

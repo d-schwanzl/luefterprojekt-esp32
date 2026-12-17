@@ -31,7 +31,7 @@ void initGatewaySerial(unsigned long baudrate)
 }
 
 // Sends the bar display level (0..4): {"type":"balkenWert","value":<n>}
-void sendeBalkenWertBeiAenderung(int barLevel)
+void sendBarLevelOnChange(int barLevel)
 {
 
   // send only when the value has changed
@@ -51,7 +51,7 @@ void sendeBalkenWertBeiAenderung(int barLevel)
 }
 
 // Sends the 7-segment digit (0..9): {"type":"SegmentWert","value":<n>}
-void sendeSegmentWertbeiAenderung(int digit)
+void sendDigitOnChange(int digit)
 {
   if (digit != lastSentDigit)
   {
@@ -68,7 +68,7 @@ void sendeSegmentWertbeiAenderung(int digit)
 }
 
 // Sends the fan speed in RPM: {"type":"currentRpm","value":<n>}
-void sendeAktuelleRPM(int currentRpm)
+void sendCurrentRpm(int currentRpm)
 {
 
   if (lastSentRpm != currentRpm)
@@ -86,7 +86,7 @@ void sendeAktuelleRPM(int currentRpm)
 }
 
 // Sends the state of the OFF status LED: {"type":"LedLuefterAus","value":0|1}
-void sendeWertLedLuefterAus(bool ledFanOff)
+void sendLedFanOff(bool ledFanOff)
 {
 
   if (lastSentLedOff != ledFanOff)
@@ -104,7 +104,7 @@ void sendeWertLedLuefterAus(bool ledFanOff)
 }
 
 // Sends the state of the ON status LED: {"type":"LedLuefterAn","value":0|1}
-void sendeWertLedLuefterAn(bool ledFanOn)
+void sendLedFanOn(bool ledFanOn)
 {
 
   if (lastSentLedOn != ledFanOn)
@@ -122,7 +122,7 @@ void sendeWertLedLuefterAn(bool ledFanOn)
 }
 
 // Sends the state of the FAULT status LED: {"type":"LedLuefterStoerung","value":0|1}
-void sendeWertLedLuefterStoerung(bool ledFanFault)
+void sendLedFanFault(bool ledFanFault)
 {
 
   if (lastSentLedFault != ledFanFault)

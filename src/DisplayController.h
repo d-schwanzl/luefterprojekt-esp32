@@ -15,22 +15,22 @@
 void displayBegin();
 
 // Sends both displays to the shift register cascade in one transfer.
-// segmentIndex: digit 0..9, ledIndex: number of lit bars 0..4
-void sendeDaten(uint8_t segmentIndex, uint8_t ledIndex);
+// digit: number 0..9, barLevel: number of lit bars 0..4
+void writeDisplays(uint8_t digit, uint8_t barLevel);
 
 // Updates only the 7-segment display (digit 0..9); the bar display is unchanged.
-void sendeSegment(uint8_t segmentIndex);
+void showDigit(uint8_t digit);
 
 // Updates only the bar display (0..4 LEDs); the 7-segment display is unchanged.
-void sendeBalkenAnzeige(uint8_t ledIndex);
+void showBarLevel(uint8_t barLevel);
 
 // Blinks the fault LED at 1 Hz while state == 2 (FAULT).
 // Must be called regularly from loop().
-void blinken(int8_t state);
+void blinkFaultLed(int8_t state);
 
 // Resets the blink state. main.cpp calls this on every state change so that
 // blinking restarts cleanly from the beginning.
-void setzeSignalZustand(bool ledOn);
+void setFaultLedState(bool ledOn);
 
 #endif
 
