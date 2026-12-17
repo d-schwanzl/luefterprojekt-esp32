@@ -1,20 +1,21 @@
 /**
  * GatewaySerial.cpp
  *
- * Senderichtung ESP32 -> PC: schickt Messwerte und Zustände der
- * Lüftersteuerung als JSON-Zeilen über die serielle Schnittstelle an das
- * JavaScript-Gateway, z. B. {"type":"currentRpm","value":1200}.
+ * Transmit direction ESP32 -> PC: sends measured values and states of the
+ * fan controller as JSON lines over the serial interface to the JavaScript
+ * gateway, e.g. {"type":"currentRpm","value":1200}.
  *
- * Die Gegenrichtung (Befehle vom Browser/Gateway an den ESP32) wird
- * nicht hier, sondern in <main.cpp/processIncomingSerial()> verarbeitet.
+ * The opposite direction (commands from the browser/gateway to the ESP32) is
+ * not handled here but in main.cpp, see processIncomingSerial().
  *
- * Werte werden nur bei Änderung gesendet, damit die Leitung nicht mit
- * identischen Daten geflutet wird.
+ * Values are sent only when they change, so the line is not flooded with
+ * identical data.
  */
 
  
 #include "GatewaySerial.h"
 
+// Last sent values, used to detect changes
 static int lastSentBarLevel = -1;  
 static int lastSentDigit = -1;
 static int lastSentRpm = -1;
@@ -23,16 +24,20 @@ static bool lastSentLedOff = 1;
 static bool lastSentLedOn = 1;
 static bool lastSentLedFault = 1;
 
+// Starts the serial connection to the gateway
 void initGatewaySerial(unsigned long baudrate)
 {
   Serial.begin(baudrate);
 }
 
+// Sends the bar display level (0..4): {"type":"balkenWert","value":<n>}
 void sendeBalkenWertBeiAenderung(int barLevel)
 {
 
+  // send only when the value has changed
   if (barLevel != lastSentBarLevel)
   {
+    // Serial is true only while the USB serial connection is open
     if (Serial)
     {
       Serial.println(barLevel);
@@ -45,6 +50,7 @@ void sendeBalkenWertBeiAenderung(int barLevel)
   }
 }
 
+// Sends the 7-segment digit (0..9): {"type":"SegmentWert","value":<n>}
 void sendeSegmentWertbeiAenderung(int digit)
 {
   if (digit != lastSentDigit)
@@ -61,6 +67,7 @@ void sendeSegmentWertbeiAenderung(int digit)
   }
 }
 
+// Sends the fan speed in RPM: {"type":"currentRpm","value":<n>}
 void sendeAktuelleRPM(int currentRpm)
 {
 
@@ -78,6 +85,7 @@ void sendeAktuelleRPM(int currentRpm)
   }
 }
 
+// Sends the state of the OFF status LED: {"type":"LedLuefterAus","value":0|1}
 void sendeWertLedLuefterAus(bool ledFanOff)
 {
 
@@ -95,6 +103,7 @@ void sendeWertLedLuefterAus(bool ledFanOff)
   }
 }
 
+// Sends the state of the ON status LED: {"type":"LedLuefterAn","value":0|1}
 void sendeWertLedLuefterAn(bool ledFanOn)
 {
 
@@ -112,6 +121,7 @@ void sendeWertLedLuefterAn(bool ledFanOn)
   }
 }
 
+// Sends the state of the FAULT status LED: {"type":"LedLuefterStoerung","value":0|1}
 void sendeWertLedLuefterStoerung(bool ledFanFault)
 {
 
