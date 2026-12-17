@@ -1,5 +1,13 @@
 <!doctype html>
-<html lang="de">
+<!--
+  index.html
+
+  Web interface of the fan controller: control panel with four buttons and a
+  display field with status LEDs, fan stage bar, digit matrix and RPM value.
+  Behavior is in script.js, styling in style.css.
+-->
+  
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -13,22 +21,22 @@
       ready for use. Only Desktop-Version, not Mobile-Version. Code-refactoring is currently in progress.
     </div>
     <div class="wrapper">
-      <div class="container" id="container-links">
+      <div class="container" id="container-left">
         <h2>Control panel</h2>
         <div class="containerButtons">
           <div class="sub-container1">
-            <button class="taster taster--ein">ON</button>
-            <button class="taster taster--aus">OFF</button>
+            <button class="control-button control-button--on">ON</button>
+            <button class="control-button control-button--off">OFF</button>
           </div>
           <div class="sub-container2">
-            <button class="taster taster--hoch">UP</button>
-            <button class="taster taster--runter">DOWN</button>
+            <button class="control-button control-button--up">UP</button>
+            <button class="control-button control-button--down">DOWN</button>
           </div>
         </div>
       </div>
 
-      <div class="container" id="container-rechts">
-        <h2 id="h2Anzeigefeld">Display field</h2>
+      <div class="container" id="container-right">
+        <h2 id="display-field-title">Display field</h2>
 
         <div class="sub-container3">
           <!-- LED status indicator -->

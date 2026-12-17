@@ -1,88 +1,97 @@
-// WebSocket-Verbindung zum Node.js Gateway aufbauen
+/**
+ * script.js
+ *
+ * Browser side of the fan controller interface. Receives the values from the
+ * ESP32 via the WebSocket gateway (server.js) and updates the bar display,
+ * the digit matrix, the RPM value and the status LEDs. The four buttons send
+ * commands back to the ESP32.
+ */
+
+// Open the WebSocket connection to the Node.js gateway
 const socket = new WebSocket("ws://localhost:8080");
 
 socket.onopen = () => {
-  console.log("Erfolgreich mit dem Server verbunden.");
+  console.log("Connected to the server.");
 };
 
-// Zentrales Objekt, das die Zeitstempel für jede Variable speichert
-const letzterUpdateZeiten = {};
-const drosselIntervallMs = 250; // Einheits-Intervall für alle (250 ms)
+// Central object that stores the last update timestamp per value
+const lastUpdateTimes = {};
+const throttleIntervalMs = 250; // Same interval for all values (250 ms)
 
-//Die vier Taster
-const btnEin = document.querySelector(".taster--ein");
-const btnAus = document.querySelector(".taster--aus");
-const btnHoch = document.querySelector(".taster--hoch");
-const btnRunter = document.querySelector(".taster--runter");
+// The four buttons
+const btnOn = document.querySelector(".control-button--on");
+const btnOff = document.querySelector(".control-button--off");
+const btnUp = document.querySelector(".control-button--up");
+const btnDown = document.querySelector(".control-button--down");
 
-btnEin.addEventListener("click", () => {
-  socket.send(JSON.stringify({ type: "command", action: "ein" }));
+btnOn.addEventListener("click", () => {
+  socket.send(JSON.stringify({ type: "command", action: "on" }));
 });
 
-btnAus.addEventListener("click", () => {
-  socket.send(JSON.stringify({ type: "command", action: "aus" }));
+btnOff.addEventListener("click", () => {
+  socket.send(JSON.stringify({ type: "command", action: "off" }));
 });
 
-btnHoch.addEventListener("click", () => {
-  socket.send(JSON.stringify({ type: "command", action: "hoch" }));
+btnUp.addEventListener("click", () => {
+  socket.send(JSON.stringify({ type: "command", action: "up" }));
 });
 
-btnRunter.addEventListener("click", () => {
-  socket.send(JSON.stringify({ type: "command", action: "runter" }));
+btnDown.addEventListener("click", () => {
+  socket.send(JSON.stringify({ type: "command", action: "down" }));
 });
 
-// Universelle Drosselungsfunktion
-function aktualisiereGedrosselt(schluessel, wert, ausfuehrungsFunktion) {
-  const jetzt = Date.now();
-  const letzterZeitpunkt = letzterUpdateZeiten[schluessel] || 0;
+// Generic throttling function
+function updateThrottled(key, value, applyUpdate) {
+  const now = Date.now();
+  const lastTime = lastUpdateTimes[key] || 0;
 
-  // Prüfen, ob das Intervall für diesen spezifischen Schlüssel rum ist
-  if (jetzt - letzterZeitpunkt < drosselIntervallMs) {
-    return; // Zu früh, verwerfen
+  // Check whether the interval for this specific key has elapsed
+  if (now - lastTime < throttleIntervalMs) {
+    return; // Too early, discard
   }
 
-  // Zeitstempel aktualisieren
-  letzterUpdateZeiten[schluessel] = jetzt;
+  // Update the timestamp
+  lastUpdateTimes[key] = now;
 
-  // Die übergebene UI-Logik ausführen
-  ausfuehrungsFunktion(wert);
+  // Run the UI logic that was passed in
+  applyUpdate(value);
 }
 
 socket.onmessage = (event) => {
   try {
     const data = JSON.parse(event.data);
 
-    console.log("NACHRICHT ANGEKOMMEN:", data);
+    console.log("MESSAGE RECEIVED:", data);
     console.log("TYPE:", data.type);
-    console.log("WERT:", data.value);
+    console.log("VALUE:", data.value);
 
-    // 1. Balkenwert gedrosselt verarbeiten
-    if (data.type === "balkenWert") {
-      console.log(">>> BALKENWERT ERKANNT:", data.value);
+    // 1. Process bar level
+    if (data.type === "barLevel") {
+      console.log(">>> BAR LEVEL DETECTED:", data.value);
 
       updateLeds(data.value);
     }
 
-    // 2. Segmentwert gedrosselt verarbeiten
-    if (data.type === "SegmentWert") {
-      console.log(">>> SEGMENTWERT ERKANNT:", data.value);
-      aktualisiereGedrosselt("segment", data.value, (wert) => {
-        zeigeZifferAufMatrix(wert);
+    // 2. Process segment value (throttled)
+    if (data.type === "digit") {
+      console.log(">>> DIGIT DETECTED:", data.value);
+      updateThrottled("segment", data.value, (value) => {
+        showDigitOnMatrix(value);
       });
     }
 
-    // 3. RPM-Wert gedrosselt verarbeiten
+    // 3. Process RPM value (throttled)
     if (data.type === "currentRpm") {
-      aktualisiereGedrosselt("rpm", data.value, (wert) => {
+      updateThrottled("rpm", data.value, (value) => {
         const element = document.getElementById("rpm-value");
         if (element) {
-          element.textContent = wert;
+          element.textContent = value;
         }
       });
     }
 
-    // Lüfter-Statusanzeige LED AUS
-    if (data.type === "LedLuefterAus") {
+    // Fan status LED OFF
+    if (data.type === "ledFanOff") {
       const element = document.getElementById("symbol-led1");
       if (element) {
         if (data.value == 0) {
@@ -93,8 +102,8 @@ socket.onmessage = (event) => {
       }
     }
 
-    // Lüfter-Statusanzeige LED EIN
-    if (data.type === "LedLuefterAn") {
+    // Fan status LED ON
+    if (data.type === "ledFanOn") {
       const element = document.getElementById("symbol-led2");
       if (element) {
         if (data.value == 0) {
@@ -105,8 +114,8 @@ socket.onmessage = (event) => {
       }
     }
 
-    // Lüfter-Statusanzeige LED STOERUNG
-    if (data.type === "LedLuefterStoerung") {
+    // Fan status LED FAULT
+    if (data.type === "ledFanFault") {
       const element = document.getElementById("symbol-led3");
       if (element) {
         if (data.value == 0) {
@@ -117,15 +126,15 @@ socket.onmessage = (event) => {
       }
     }
   } catch (e) {
-    console.error("Fehler beim Verarbeiten der Nachricht:", e);
+    console.error("Error while processing the message:", e);
   }
 };
 
 /**
- * Aktualisiert die LEDs 1 bis 4 basierend auf dem Balkenwert (0 bis 4)
+ * Updates LEDs 1 to 4 based on the bar level (0 to 4)
  */
 function updateLeds(level) {
-  console.log(`Aktualisiere Lüfterstufen-LEDs auf Balkenwert: ${level}`);
+  console.log(`Updating fan stage LEDs to bar level: ${level}`);
 
   for (let i = 1; i <= 4; i++) {
     const ledElement = document.getElementById(`led${i}`);
@@ -140,9 +149,9 @@ function updateLeds(level) {
 }
 
 /**
- * Aktualisiert die Matrixanzeige
+ * Updates the matrix display
  */
-function zeigeZifferAufMatrix(number) {
+function showDigitOnMatrix(digit) {
   const element = document.querySelector(".matrix-display");
   if (!element) return;
 
@@ -150,5 +159,5 @@ function zeigeZifferAufMatrix(number) {
     element.classList.remove(`n${i}`);
   }
 
-  element.classList.add(`n${number}`);
+  element.classList.add(`n${digit}`);
 }

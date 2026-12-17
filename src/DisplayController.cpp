@@ -6,7 +6,6 @@
  * Three additional pins control the fan status LEDs (ON, OFF, FAULT).
  */
 
-
 #include "DisplayController.h"
 #include "PinMap.h"
 

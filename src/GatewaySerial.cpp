@@ -12,7 +12,6 @@
  * identical data.
  */
 
- 
 #include "GatewaySerial.h"
 
 // Last sent values, used to detect changes
@@ -30,7 +29,7 @@ void initGatewaySerial(unsigned long baudrate)
   Serial.begin(baudrate);
 }
 
-// Sends the bar display level (0..4): {"type":"balkenWert","value":<n>}
+// Sends the bar display level (0..4): {"type":"barLevel","value":<n>}
 void sendBarLevelOnChange(int barLevel)
 {
 
@@ -42,7 +41,7 @@ void sendBarLevelOnChange(int barLevel)
     {
       Serial.println(barLevel);
 
-      Serial.print("{\"type\":\"balkenWert\",\"value\":");
+      Serial.print("{\"type\":\"barLevel\",\"value\":");
       Serial.print(barLevel);
       Serial.println("}");
       lastSentBarLevel = barLevel;
@@ -50,7 +49,7 @@ void sendBarLevelOnChange(int barLevel)
   }
 }
 
-// Sends the 7-segment digit (0..9): {"type":"SegmentWert","value":<n>}
+// Sends the 7-segment digit (0..9): {"type":"digit","value":<n>}
 void sendDigitOnChange(int digit)
 {
   if (digit != lastSentDigit)
@@ -59,7 +58,7 @@ void sendDigitOnChange(int digit)
     if (Serial)
     {
       Serial.println(digit);
-      Serial.print("{\"type\":\"SegmentWert\",\"value\":");
+      Serial.print("{\"type\":\"digit\",\"value\":");
       Serial.print(digit);
       Serial.println("}");
       lastSentDigit = digit;
@@ -85,7 +84,7 @@ void sendCurrentRpm(int currentRpm)
   }
 }
 
-// Sends the state of the OFF status LED: {"type":"LedLuefterAus","value":0|1}
+// Sends the state of the OFF status LED: {"type":"ledFanOff","value":0|1}
 void sendLedFanOff(bool ledFanOff)
 {
 
@@ -95,7 +94,7 @@ void sendLedFanOff(bool ledFanOff)
     {
 
       Serial.println(ledFanOff);
-      Serial.print("{\"type\":\"LedLuefterAus\",\"value\":");
+      Serial.print("{\"type\":\"ledFanOff\",\"value\":");
       Serial.print(ledFanOff);
       Serial.println("}");
       lastSentLedOff = ledFanOff;
@@ -103,7 +102,7 @@ void sendLedFanOff(bool ledFanOff)
   }
 }
 
-// Sends the state of the ON status LED: {"type":"LedLuefterAn","value":0|1}
+// Sends the state of the ON status LED: {"type":"ledFanOn","value":0|1}
 void sendLedFanOn(bool ledFanOn)
 {
 
@@ -113,7 +112,7 @@ void sendLedFanOn(bool ledFanOn)
     {
 
       Serial.println(ledFanOn);
-      Serial.print("{\"type\":\"LedLuefterAn\",\"value\":");
+      Serial.print("{\"type\":\"ledFanOn\",\"value\":");
       Serial.print(ledFanOn);
       Serial.println("}");
       lastSentLedOn = ledFanOn;
@@ -121,7 +120,7 @@ void sendLedFanOn(bool ledFanOn)
   }
 }
 
-// Sends the state of the FAULT status LED: {"type":"LedLuefterStoerung","value":0|1}
+// Sends the state of the FAULT status LED: {"type":"ledFanFault","value":0|1}
 void sendLedFanFault(bool ledFanFault)
 {
 
@@ -131,7 +130,7 @@ void sendLedFanFault(bool ledFanFault)
     {
 
       Serial.println(ledFanFault);
-      Serial.print("{\"type\":\"LedLuefterStoerung\",\"value\":");
+      Serial.print("{\"type\":\"ledFanFault\",\"value\":");
       Serial.print(ledFanFault);
       Serial.println("}");
       lastSentLedFault = ledFanFault;

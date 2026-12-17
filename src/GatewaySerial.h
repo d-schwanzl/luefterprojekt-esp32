@@ -8,6 +8,7 @@
  *
  * Receive direction (Web -> ESP32): processIncomingSerial().
  */
+
 #ifndef GATEWAY_SERIAL_H
 #define GATEWAY_SERIAL_H
 
@@ -31,7 +32,7 @@ void sendLedFanOn(bool ledFanOn);
 void sendLedFanFault(bool ledFanFault);
 
 // Processes incoming commands from the web interface (Web -> hardware).
-// Expected format: {"type":"command","action":"ein|aus|hoch|runter"}
+// Expected format: {"type":"command","action":"on|off|up|down"}
 void processIncomingSerial();
 
 #endif

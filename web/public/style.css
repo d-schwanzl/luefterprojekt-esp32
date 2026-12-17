@@ -1,8 +1,16 @@
-/* Verhindert Textmarkierung */
+/**
+ * style.css
+ *
+ * Styling of the fan controller web interface (index.html): layout of the
+ * control panel and display field, buttons, LEDs, bar graph, digit matrix
+ * and RPM display.
+ */
+
+/* Prevents text selection */
 * {
   user-select: none;
 }
-/* Vorübergehend eingeführt, zur Kennzeichung */
+/* Temporary banner, marks the prototype state */
 .dev-banner {
   position: fixed;
   top: 0;
@@ -49,7 +57,7 @@ body {
 }
 
 /* ==========================================================
-   WRAPPER: Umschließt den ganzen Body
+   WRAPPER: Wraps the whole body
    ========================================================== */
 .wrapper {
   display: flex;
@@ -78,7 +86,7 @@ body {
   border-bottom: 0.15rem solid #35d3f3;
 }
 
-#h2Anzeigefeld {
+#display-field-title {
   min-width: 420px;
 }
 
@@ -87,18 +95,18 @@ body {
   flex-direction: column;
 }
 
-#container-links {
+#container-left {
   width: 45%;
   min-width: 196px;
 }
 
-#container-rechts {
+#container-right {
   width: 55%;
   min-width: 300px;
 }
 
 /* ==========================================================
-  Linker Container(Buttons)
+  Left container (buttons)
    ========================================================== */
 
 .containerButtons {
@@ -112,9 +120,9 @@ body {
   border-right: 0.15rem solid #35d3f3;
 }
 
-.taster {
+.control-button {
   container-type: inline-size;
-  container-name: taster;
+  container-name: control-button;
 
   aspect-ratio: 1 / 1;
   width: clamp(8rem, 10vw, 12rem);
@@ -130,39 +138,39 @@ body {
     0 0 12px rgba(90, 238, 241, 0.2);
 }
 
-.taster:hover {
+.control-button:hover {
   filter: brightness(2);
 }
 
-.taster:active {
+.control-button:active {
   transform: translateY(0.225rem);
 }
 
-.taster--ein {
+.control-button--on {
   font-weight: 780;
   font-size: clamp(2.5rem, 4vw, 4rem);
   color: #06ff8b;
 }
 
-.taster--aus {
+.control-button--off {
   font-weight: 780;
   font-size: clamp(2.5rem, 4vw, 4rem);
   color: rgb(234, 58, 58);
 }
 
-.taster--hoch {
+.control-button--up {
   font-weight: 550;
   font-size: clamp(1.6rem, 2vw, 2.2rem);
   color: #0088ff;
 }
 
-.taster--runter {
+.control-button--down {
   font-weight: 550;
   font-size: clamp(1.6rem, 2vw, 2.2rem);
   color: #0088ff;
 }
 
-/* Taster Anordnung nebeneinander (Bedienfeld oben) */
+/* Buttons side by side (control panel, top) */
 .sub-container1 {
   flex: 1;
   display: flex;
@@ -172,7 +180,7 @@ body {
   gap: clamp(2rem, 4vw, 6rem);
 }
 
-/* Taster Anordnung untereinander (Bedienfeld unten) */
+/* Buttons stacked (control panel, bottom) */
 .sub-container2 {
   flex: 1;
   display: flex;
@@ -184,10 +192,10 @@ body {
 }
 
 /* ==========================================================
-  Rechter Container (Anzeigepannels)
+  Right container (display panels)
    ========================================================== */
 
-/* Anordnung nebeneinander (Anzeigefeld rechts) */
+/* Panels side by side (display field, right) */
 .sub-container3 {
   display: flex;
   justify-content: space-evenly;
@@ -207,16 +215,16 @@ body {
   max-width: 600px;
 }
 
-/* LED STATUSANZEIGE */
+/* LED STATUS DISPLAY */
 .led-group1 {
   display: flex;
   flex-direction: column;
   width: clamp(180px, 20vw, 380px);
-  gap: clamp(0.625rem, 2vh, 1.125rem); /* Flexibler vertikaler Abstand */
+  gap: clamp(0.625rem, 2vh, 1.125rem); /* Flexible vertical gap */
   background-color: #000000;
   border-radius: 0.5rem;
   border: 0.1875rem solid #5aeef1d7;
-  padding: clamp(0.4rem, 1vw, 0.8rem); /* Flexibles Padding */
+  padding: clamp(0.4rem, 1vw, 0.8rem); /* Flexible padding */
 }
 
 .led-group1 h1 {
@@ -268,11 +276,11 @@ body {
 }
 
 #symbol-led3.blinking {
-  animation: farbBlinker 0.5s infinite alternate ease-in-out;
+  animation: colorBlink 0.5s infinite alternate ease-in-out;
 }
 
-/* Blinken der LED:Störung */
-@keyframes farbBlinker {
+/* Blinking of the fault LED */
+@keyframes colorBlink {
   0% {
     background-color: #3a3a3a;
     box-shadow: none;
@@ -283,7 +291,7 @@ body {
   }
 }
 
-/* Container Bargraph und Container Matrixanzeige Container RPM-Anzeige zusammenfassen */
+/* Combine the bar graph, matrix display and RPM display containers */
 .containerSum {
   display: flex;
   flex-direction: column;
@@ -311,7 +319,7 @@ body {
   padding: 0.4rem;
   display: flex;
   flex-direction: row;
-  /* HIER GEÄNDERT: Zentriert die LEDs absolut fehlerfrei unabhängig von der Bildschirmgröße */
+  /* Centers the LEDs regardless of screen size */
   justify-content: center;
   align-items: center;
   gap: clamp(0.2rem, 0.7vw, 1rem);
@@ -322,7 +330,7 @@ body {
   margin: 0;
   padding-bottom: 10px;
   font-family: sans-serif;
-  /* Die Überschrift skaliert auf großen Bildschirmen ebenfalls mit */
+  /* The heading also scales on large screens */
   font-size: clamp(1.5rem, 2vw, 2.2rem);
   font-weight: 700;
   color: #f7f9fa;
@@ -369,7 +377,7 @@ body {
     0 0 0.875rem rgba(0, 255, 102, 0.5);
 }
 
-/* MATRIX ANZEIGE (4x9 Raster) */
+/* MATRIX DISPLAY (4x9 grid) */
 .matrix-panel {
   display: flex;
   flex-direction: column;
@@ -429,7 +437,7 @@ body {
     box-shadow 0.15s ease;
 }
 
-/* --- AKTIVE PIXEL MATRIX-LOGIK --- */
+/* --- ACTIVE PIXEL MATRIX LOGIC --- */
 .n0 #p1,
 .n0 #p2,
 .n0 #p3,
@@ -618,7 +626,7 @@ body {
     inset 0 0 0.125rem #ffffff;
 }
 
-/* DREHZAHL ANZEIGE IN RPM */
+/* SPEED DISPLAY IN RPM */
 .rpm-panel {
   display: flex;
   flex-direction: column;

@@ -8,7 +8,7 @@
  *
  * Communication with the web interface (JSON lines over USB serial):
  *   ESP32 -> Web : measured values and states, see GatewaySerial.cpp
- *   Web -> ESP32 : {"type":"command","action":"ein|aus|hoch|runter"}
+ *   Web -> ESP32 : {"type":"command","action":"on|off|up|down"}
  *                  (handled in processIncomingSerial())
  *
  * Sequence in loop(): read commands -> evaluate buttons -> set PWM ->
@@ -223,22 +223,22 @@ void processIncomingSerial()
     {
       String action = doc["action"];
 
-      if (action == "ein")
+      if (action == "on")
       {
         if (fanState != FAN_FAULT)
         {
           fanState = FAN_ON;
         }
       }
-      else if (action == "aus")
+      else if (action == "off")
       {
         fanState = FAN_OFF;
       }
-      else if (action == "hoch")
+      else if (action == "up")
       {
         stageRequest = STAGE_REQUEST_UP;
       }
-      else if (action == "runter")
+      else if (action == "down")
       {
         stageRequest = STAGE_REQUEST_DOWN;
       }
