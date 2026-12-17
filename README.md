@@ -22,7 +22,7 @@ Eine komplette Steuerung für einen 12-V-Lüfter, selbst entwickelt vom Schaltun
 - **Firmware (Schwerpunkt):** C/C++ mit PlatformIO
 - **Webinterface:** eigenes Frontend mit HTML, CSS und JavaScript
 - **Messschaltung:** eigene Schaltung, die das Tachosignal des Lüfters für den Mikrocontroller aufbereitet
-- **Schaltplan:** mit KiCad erstellt
+- - **Schaltplan:** [mit KiCad erstellt (PDF)](hardware/Luefterprojekt_Schematic_V1.0.pdf)
 - **Aufbau:** vorerst auf Lochraster
 
 ## Technische Details
