@@ -1,21 +1,45 @@
 > **Note:** This documentation is currently written mostly in German. An English version is not available yet.
 
-# Lüfterprojekt (ESP32-H2)
+# Lüftersteuerung mit ESP32-H2
 
-Lüftersteuerung mit ESP32-H2: Ein 3-Pin 12-V-PC-Lüfter wird per PWM gesteuert, die Drehzahl wird über ein selbst aufbereitetes Tachosignal vom Tachopin gemessen. Bedienung und Anzeige gibt es am Gerät und parallel in einem Webinterface im Browser (ESP32-H2 ↔ Node.js-Server ↔ Browser).
+Eine komplette Steuerung für einen 12-V-Lüfter, selbst entwickelt vom Schaltungsentwurf über den Aufbau bis zur Software.
 
-> **Status: in Arbeit.** Das Projekt funktioniert, die Dokumentation und das Aufräumen sind aber noch nicht abgeschlossen.
+<img width="800"  alt="Lüfterprojekt_In Aktion" src="https://github.com/user-attachments/assets/cfb9a80a-d3b4-448f-91e2-272e1ec26b1d" />
 
-## Aktueller Stand
 
-- Eine vollständige README ist noch nicht erstellt. Dies ist geplant.
-- Der Code ist noch nicht optimiert, aber soweit funktionsfähig.
-- Die Kommentare im Code sind teilweise nicht mehr aktuell und werden nachgebessert.
-- Das Webinterface ist nur für die **Desktop-Ansicht** ausgelegt. Die mobile Ansicht funktioniert noch nicht.
+## Funktionen
 
-## Dokumentation
+- Lüfter ein- und ausschalten und in vier Drehzahlstufen regeln
+- Bedienung über Tasten am Gerät oder über das Webinterface
+- Messung der tatsächlichen Drehzahl (etwa 900 bis 1700 U/min)
+- Anzeige von Status (Aus, Ein, Störung), Stufe und Drehzahl
 
-- Links werden folgen.
-## Hinweis zur Entstehung
+## Aufbau
 
-Das Projekt habe ich selbst entworfen, aufgebaut und programmiert. KI habe ich dabei als Hilfsmittel eingesetzt.
+<img width="800"  alt="Innenaufbau_Foto" src="https://github.com/user-attachments/assets/5ab43373-def1-4708-95d1-3fd2eb0a6cb3" />
+
+- **Mikrocontroller:** ESP32-H2
+- **Firmware (Schwerpunkt):** C/C++ mit PlatformIO
+- **Webinterface:** eigenes Frontend mit HTML, CSS und JavaScript
+- **Messschaltung:** eigene Schaltung, die das Tachosignal des Lüfters für den Mikrocontroller aufbereitet
+- **Schaltplan:** mit KiCad erstellt
+- **Aufbau:** vorerst auf Lochraster
+
+## Technische Details
+
+- **Tachosignal:** Ein passiver Bandpass filtert das Signal, ein nachgeschalteter Schmitt-Trigger sorgt für die Einhaltung der Logikpegel und formt daraus saubere Schaltflanken für den Mikrocontroller.
+- **Auslegung:** Die Schaltung habe ich selbst berechnet, am Oszilloskop gemessen und mit der Rechnung verglichen.
+- **Filter in der Software:** Nur ausreichend lange Impulse werden gezählt.
+- **Ablauf:** Nicht blockierende Zeitsteuerung mit `millis()`.
+
+
+## Ausblick
+
+- Code weiter überarbeiten und verbessern
+- PI-Regelung, die eine vorgegebene Drehzahl selbstständig hält
+
+## Video und Dokumentation
+
+- [Video zum Projekt (YouTube)](https://www.youtube.com/playlist?list=PLLfFHp5WZ-mQ)
+- [Ausführliche Dokumentation (Google Drive)](https://drive.google.com/drive/folders/1HOjPqmrQGWzZRl5nRJsuLHs8-Ofc6Z-y), auch zu den Abweichungen und offenen Punkten.
+  > **Hinweis:** Die Codeausschnitte in der Dokumentation zeigen einen früheren Stand, aktuell ist der Code in diesem Repository.
